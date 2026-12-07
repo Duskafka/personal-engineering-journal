@@ -34,7 +34,10 @@ def test_parse_topic():
     t = parse("```json\n" + json.dumps(VALID, ensure_ascii=False) + "\n```")
     assert t["title"] == "캐시 무효화는 언제 포기해야 하는가?"  # newline flattened
     assert t["labels"] == ["distributed-systems", "database"]
+    # models without a JSON mode may wrap the object in prose
+    assert parse("다음은 주제입니다:\n" + json.dumps(VALID, ensure_ascii=False) + "\n도움이 되길!")["slug"]
     assert raises(parse, "not json")
+    assert raises(parse, "} {")
     assert raises(parse, "[]")
     for field in journal.FIELDS:
         assert raises(parse, {k: v for k, v in VALID.items() if k != field})
@@ -68,9 +71,10 @@ def test_slugify():
 
 def test_render_and_recent_titles():
     t = parse(VALID)
-    md = journal.render(t, "2026-12-08")
+    md = journal.render(t, "2026-12-08", "cloudflare/@cf/openai/gpt-oss-120b")
     assert md.startswith("---\ndate: 2026-12-08\n")
     assert "category: distributed-systems\nlabels: [distributed-systems, database]\n" in md
+    assert 'model: "cloudflare/@cf/openai/gpt-oss-120b"\n' in md
     assert "- 분야: distributed-systems, database" in md
     assert "# 캐시 무효화는 언제 포기해야 하는가?" in md
     assert "- 관점 2" in md
@@ -104,19 +108,122 @@ THREAD = {
 }
 
 
-def test_build_contents():
-    c = journal.build_contents(THREAD, "me")
-    assert [x["role"] for x in c] == ["user", "model", "user"]
-    first = c[0]["parts"][0]["text"]
+def test_build_messages_and_copilot_prompt():
+    m = journal.build_messages(THREAD, "me")
+    assert [x["role"] for x in m] == ["user", "assistant", "user"]
+    first = m[0]["content"]
     assert "topic body" in first and "first" in first and "<!--" not in first
-    assert all("spam" not in x["parts"][0]["text"] for x in c)
+    assert all("spam" not in x["content"] for x in m)
+    prompt = journal.copilot_prompt("SYSTEM RULES", m)
+    assert prompt.startswith("SYSTEM RULES")
+    assert prompt.rstrip().endswith("[사용자]\nsecond")
+    assert "[AI]\ncounter" in prompt
+
+
+def test_reply_footer_never_mentions():
+    assert "`cloudflare/@cf/openai/gpt-oss-120b`" in journal.reply_footer("cloudflare/@cf/openai/gpt-oss-120b")
 
 
 def test_archive_idempotent():
     once = journal.archive_text("# Topic\n", THREAD, "me")
-    assert "## 토론 기록" in once and "### Gemini · 2026-12-08 09:02" in once
+    assert "## 토론 기록" in once and "### AI · 2026-12-08 09:02" in once
     assert "spam" not in once
     assert journal.archive_text(once, THREAD, "me") == once
+
+
+PROVIDERS = [
+    {"name": "a", "url": "https://a.example/v1/chat/completions", "key_env": "KEY_A", "model": "m1"},
+    {"name": "b", "type": "copilot-cli", "key_env": "KEY_B", "model": "auto"},
+    {"name": "c", "url": "https://c.example/{ACCOUNT}/chat", "key_env": "KEY_C", "model": "m3"},
+]
+
+
+def test_load_providers():
+    assert journal.load_providers({"providers": PROVIDERS}) == PROVIDERS
+    bad_entries = [
+        {"name": "x", "key_env": "K", "model": "m"},                          # openai without url
+        {"name": "x", "url": "http://x", "key_env": "K", "model": "m"},       # not https
+        {"name": "x", "url": "https://x", "key_env": "bad-name", "model": "m"},
+        {"name": "x", "url": "https://x", "key_env": "K", "model": ""},
+        {"name": "x", "type": "unknown", "key_env": "K", "model": "m"},
+        "not an object",
+    ]
+    for bad in bad_entries:
+        assert raises(journal.load_providers, {"providers": [bad]}), bad
+    assert raises(journal.load_providers, {"providers": []})
+    journal.load_providers(json.loads((journal.ROOT / "config.json").read_text(encoding="utf-8")))
+
+
+def test_resolve_url():
+    assert journal.resolve_url("https://x/{ACCOUNT}/y", {"ACCOUNT": "abc"}) == "https://x/abc/y"
+    assert journal.resolve_url("https://x/y", {}) == "https://x/y"
+    try:
+        journal.resolve_url("https://x/{ACCOUNT}/y", {"ACCOUNT": " "})
+        assert False, "missing placeholder must fail"
+    except journal.ProviderError:
+        pass
+
+
+def with_fakes(env, openai, copilot, fn):
+    """Run fn with patched environment and provider calls, restoring everything afterwards."""
+    saved_env = {k: journal.os.environ.get(k) for k in ("KEY_A", "KEY_B", "KEY_C", "ACCOUNT")}
+    saved = journal.call_openai, journal.call_copilot
+    try:
+        for k in saved_env:
+            journal.os.environ.pop(k, None)
+        journal.os.environ.update(env)
+        journal.call_openai, journal.call_copilot = openai, copilot
+        return fn()
+    finally:
+        journal.call_openai, journal.call_copilot = saved
+        for k, v in saved_env.items():
+            if v is None:
+                journal.os.environ.pop(k, None)
+            else:
+                journal.os.environ[k] = v
+
+
+def fail(msg):
+    def call(p, key, system, messages):
+        raise journal.ProviderError(msg)
+    return call
+
+
+def answer(text):
+    return lambda p, key, system, messages: f"{text}:{key}"
+
+
+def test_chat_fallback():
+    chat = lambda: journal.chat("sys", [{"role": "user", "content": "q"}], PROVIDERS)
+    # first provider answers
+    assert with_fakes({"KEY_A": "ka"}, answer("A"), fail("x"), chat) == ("A:ka", "a/m1")
+    # no key for a -> skipped; copilot b answers
+    assert with_fakes({"KEY_B": "kb"}, fail("x"), answer("B"), chat) == ("B:kb", "b/auto")
+    # a fails, b fails, c answers
+    seen = []
+
+    def openai(p, key, system, messages):
+        seen.append(p["name"])
+        if p["name"] == "a":
+            raise journal.ProviderError("HTTP 503")
+        return "C"
+    env = {"KEY_A": "ka", "KEY_B": "kb", "KEY_C": "kc"}
+    assert with_fakes(env, openai, fail("exit 1"), chat) == ("C", "c/m3")
+    assert seen == ["a", "c"]
+    # everyone fails -> SystemExit listing each provider, without leaking keys
+    try:
+        with_fakes(env, fail("HTTP 429"), fail("timed out"), chat)
+        assert False, "must exit"
+    except SystemExit as e:
+        msg = str(e)
+        assert "a: HTTP 429" in msg and "b: timed out" in msg and "c: HTTP 429" in msg
+        assert "ka" not in msg and "kc" not in msg
+    # no keys at all -> all skipped
+    try:
+        with_fakes({}, answer("A"), answer("B"), chat)
+        assert False, "must exit"
+    except SystemExit as e:
+        assert str(e).count("skipped") == 3
 
 
 if __name__ == "__main__":

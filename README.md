@@ -2,7 +2,7 @@
 
 개발자로서 마주하는 기술적 질문을 매일 하나씩 고민하고, 그 사고 과정을 공개적으로 기록하는 저장소입니다.
 
-매일 아침 Gemini가 정답이 하나로 정해지지 않는 기술 질문을 GitHub Issue로 던집니다. 저는 Issue 댓글로 생각을 쓰고, Gemini는 결론 대신 반론과 후속 질문만 돌려줍니다. Issue를 닫으면 토론 전체가 `topics/` 아래 Markdown 파일로 정리되어 커밋됩니다.
+매일 아침 AI가 정답이 하나로 정해지지 않는 기술 질문을 GitHub Issue로 던집니다. 저는 Issue 댓글로 생각을 쓰고, AI는 결론 대신 반론과 후속 질문만 돌려줍니다. Issue를 닫으면 토론 전체가 `topics/` 아래 Markdown 파일로 정리되어 커밋됩니다.
 
 - 진행 중인 고민: [`topic` 라벨이 붙은 열린 Issue](../../issues?q=is%3Aissue+label%3Atopic+is%3Aopen)
 - 분야별 보기: [Labels](../../labels)에서 `database`, `distributed-systems` 같은 분야 라벨을 고르면 해당 분야의 고민만 모아 볼 수 있습니다.
@@ -13,17 +13,21 @@
 ```text
 매일 08:00 KST (또는 수동 실행)
   └─ daily-topic.yml
-       ├─ Gemini로 주제 생성 (config.json 분야 순환, 최근 주제와 중복 회피)
+       ├─ AI로 주제 생성 (config.json 분야 순환, 최근 주제와 중복 회피)
        ├─ topics/YYYY/MM/YYYY-MM-DD-slug.md 커밋
-       └─ Issue 생성: topic 라벨 + Gemini가 config 목록에서 고른 분야 라벨 1~3개
+       └─ Issue 생성: topic 라벨 + AI가 config 목록에서 고른 분야 라벨 1~3개
 
 내가 Issue에 댓글 작성
   └─ discussion.yml (reply)
-       └─ Gemini가 반론·후속 질문으로 답글 (결론은 내지 않음)
+       └─ AI가 반론·후속 질문으로 답글 (결론은 내지 않음)
 
 내가 Issue Close
   └─ discussion.yml (archive)
        └─ 토론 전체를 주제 파일의 "토론 기록" 섹션으로 커밋
+
+AI 호출은 config.json의 providers 순서대로 시도
+  Gemini → Copilot CLI → Groq → Cloudflare Workers AI
+  키가 없으면 건너뛰고, 실패(한도 초과·오류)하면 다음 provider로 넘어감
 ```
 
 ## 사용법
@@ -43,31 +47,30 @@ git remote add origin https://github.com/<사용자명>/<저장소명>.git
 git push -u origin main
 ```
 
-**③ Gemini API 키 발급**
+**③ AI provider 키 준비**
 
-[Google AI Studio](https://aistudio.google.com/)에 로그인하고 `Get API key`에서 키를 만듭니다. 무료 등급으로 충분합니다.
+아래 중 **최소 하나**만 있으면 동작합니다. 여러 개를 등록할수록 한 곳이 실패해도 다음 곳으로 넘어가 안정적입니다.
+
+| provider | 준비 | 등록할 Secret |
+|---|---|---|
+| Gemini | [Google AI Studio](https://aistudio.google.com/) → `Get API key` | `GEMINI_API_KEY` |
+| GitHub Copilot | GitHub 계정에 Copilot이 활성화되어 있으면 끝 (Free 플랜 가능). 키 불필요 | 없음 |
+| Groq | [Groq Console](https://console.groq.com/) → `API Keys` → `Create API Key` | `GROQ_API_KEY` |
+| Cloudflare Workers AI | Cloudflare 대시보드 → `Workers AI` → `Use REST API` → `Create a Workers AI API Token`. 같은 화면의 `Account ID`도 복사 | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID` |
 
 **④ 키를 GitHub Secret에 등록**
 
-저장소의 `Settings → Secrets and variables → Actions → Secrets 탭 → New repository secret`
-
-| Name | Secret |
-|---|---|
-| `GEMINI_API_KEY` | 발급받은 키 |
+저장소의 `Settings → Secrets and variables → Actions → Secrets 탭 → New repository secret`에서 준비한 키를 위 표의 이름 그대로 등록합니다. 등록하지 않은 provider는 자동으로 건너뜁니다.
 
 키는 이곳 외에 코드, 커밋, Issue, 채팅 어디에도 붙여넣지 않습니다.
 
-**⑤ (선택) 모델 지정**
-
-같은 화면의 `Variables 탭 → New repository variable`에 `GEMINI_MODEL`을 등록하면 기본 모델(`gemini-3.8-flash`) 대신 그 모델을 씁니다. 기본 모델이 폐기되어 `Gemini HTTP 404`가 나면 여기서 바꿉니다.
-
-**⑥ 첫 실행으로 확인**
+**⑤ 첫 실행으로 확인**
 
 1. 저장소의 `Actions` 탭 → 왼쪽 `Daily Topic` → `Run workflow` → `Run workflow`.
 2. 1분 정도 기다린 뒤 확인합니다.
-   - `topics/YYYY/MM/` 아래에 새 파일이 커밋되었는가?
+   - `topics/YYYY/MM/` 아래에 새 파일이 커밋되었는가? 파일 앞부분의 `model:`에 어떤 AI가 썼는지 기록됩니다.
    - `Issues` 탭에 `topic` 라벨과 분야 라벨이 붙은 Issue가 생겼는가?
-3. 그 Issue에 아무 댓글이나 달고 1분 안에 Gemini 답글이 오는지 확인합니다.
+3. 그 Issue에 아무 댓글이나 달고 1분 안에 AI 답글이 오는지 확인합니다. 답글 끝에 답한 모델 이름이 붙습니다.
 
 이후에는 매일 08:00 KST 전후로 자동 실행됩니다.
 
@@ -79,7 +82,7 @@ git push -u origin main
 
 1. **Issue 확인.** 아침에 새 Issue 알림이 옵니다.
 2. **토론 전 생각 쓰기.** 첫 댓글에 찾아보기 전 지금 아는 것만으로 내 생각을 씁니다.
-3. **반론에 답하기.** Gemini가 반례와 후속 질문으로 답합니다. 반박하거나, 조사한 내용과 참고 자료를 댓글로 이어 씁니다.
+3. **반론에 답하기.** AI가 반례와 후속 질문으로 답합니다. 반박하거나, 조사한 내용과 참고 자료를 댓글로 이어 씁니다.
 4. **최종 생각 쓰고 Close.** 마지막 댓글에 다음을 쓰고 Issue를 닫습니다.
    - 최종 생각
    - 처음 생각과 달라진 점
@@ -88,9 +91,9 @@ git push -u origin main
 
 하루에 끝내지 않아도 됩니다. Issue를 열어 둔 채 며칠에 걸쳐 이어가도 됩니다. 다시 열었다가 닫으면 기록이 최신 내용으로 다시 정리됩니다.
 
-> Gemini는 **저장소 소유자의 댓글에만** 답합니다. 다른 사람이 댓글을 달아도 실행되지 않고, 기록에도 포함되지 않습니다.
+> AI는 **저장소 소유자의 댓글에만** 답합니다. 다른 사람이 댓글을 달아도 실행되지 않고, 기록에도 포함되지 않습니다.
 >
-> 댓글은 공개되고 Gemini 무료 등급으로 전송됩니다. 회사 내부 정보나 개인정보는 쓰지 않습니다.
+> 댓글은 공개되고 AI provider로 전송됩니다. 무료 등급은 입력을 서비스 개선에 쓸 수 있습니다. 회사 내부 정보나 개인정보는 쓰지 않습니다.
 
 ### 3. 원하는 주제 바로 받기
 
@@ -109,14 +112,60 @@ git push -u origin main
 |---|---|---|
 | 관심 분야 | `config.json` → `categories` | 영어 소문자 kebab-case로 추가·삭제. 예: `message-queue`. 이 이름이 그대로 Issue 라벨이 되고, 처음 쓰일 때 라벨이 자동 생성됩니다 |
 | 난이도 | `config.json` → `difficulty` | `초급` / `중급` / `고급` |
+| AI 순서·모델 | `config.json` → `providers` | 아래 "AI provider" 참고 |
 | 실행 시각 | `.github/workflows/daily-topic.yml` → `cron` | UTC 기준이라 KST에서 9시간을 뺍니다. 예: 07:00 KST는 `0 22 * * *` |
-| 모델 | Repository Variable `GEMINI_MODEL` | 코드 수정 없이 변경 |
 | 질문 스타일 | `prompts/topic-generator.md` | 프롬프트만 고치면 됩니다 |
 | 토론 스타일 | `prompts/discussion.md` | 프롬프트만 고치면 됩니다 |
 
 분야를 목록에서 빼도 기존 라벨과 과거 Issue의 라벨은 남습니다. 필요하면 `Issues → Labels`에서 직접 지웁니다.
 
-### 5. 로컬에서 확인하기
+### 5. AI provider
+
+`config.json`의 `providers`는 위에서부터 차례로 시도됩니다.
+
+```json
+{"name": "gemini", "url": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", "key_env": "GEMINI_API_KEY", "model": "gemini-3.8-flash"}
+```
+
+| 키 | 의미 |
+|---|---|
+| `name` | 로그와 기록에 표시되는 이름 |
+| `type` | 생략하면 `openai` (OpenAI 호환 `/chat/completions` API). Copilot만 `copilot-cli` |
+| `url` | API 주소. `{CLOUDFLARE_ACCOUNT_ID}`처럼 `{대문자_이름}`을 쓰면 같은 이름의 환경 변수 값으로 채워짐 |
+| `key_env` | API 키를 담은 환경 변수 이름 |
+| `model` | 모델 ID. 모델이 폐기되어 `HTTP 404`가 나면 여기만 바꿉니다 |
+
+**순서 바꾸기:** 항목의 순서를 바꾸면 됩니다. 예를 들어 Groq를 가장 먼저 쓰려면 groq 항목을 맨 위로 옮깁니다.
+
+**fallback 규칙**
+
+- `key_env`의 값이 비어 있으면 건너뜁니다.
+- 429(한도 초과), 5xx, 네트워크 오류는 10초 뒤 한 번 더 시도하고, 그래도 실패하면 다음 provider로 넘어갑니다.
+- 그 밖의 오류(잘못된 키, 없는 모델 등)는 바로 다음 provider로 넘어갑니다.
+- 모두 실패하면 provider별 원인을 출력하고 Workflow가 실패합니다.
+
+**Copilot 참고**
+
+- Workflow의 기본 `GITHUB_TOKEN`으로 Copilot CLI를 실행합니다. 개인 저장소에서는 **저장소 소유자의 Copilot 사용량(AI Credits)이 차감**됩니다. IDE에서 쓰는 Copilot과 같은 한도를 나눠 씁니다.
+- Copilot Free 플랜은 모델을 고를 수 없어 `"model": "auto"`만 동작합니다. 유료 플랜은 [Copilot CLI 문서](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference)의 지원 모델 ID를 지정할 수 있습니다.
+- Copilot 차례가 오면 그때 CLI를 내려받아 실행하므로, 이 경우 답이 1~2분 늦어질 수 있습니다.
+- CLI는 빈 임시 폴더에서 다른 AI 키 없이 실행되고, 도구 사용 권한을 주지 않습니다.
+
+**다른 OpenAI 호환 provider 추가하기** (예: OpenRouter)
+
+1. provider에서 API 키를 발급받아 Secret으로 등록합니다. 예: `OPENROUTER_API_KEY`.
+2. `.github/workflows/daily-topic.yml`의 `Generate topic` 단계와 `.github/workflows/discussion.yml`의 `Reply with AI` 단계 `env:`에 한 줄씩 추가합니다.
+   ```yaml
+   OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+   ```
+3. `config.json`의 `providers`에 항목을 추가합니다.
+   ```json
+   {"name": "openrouter", "url": "https://openrouter.ai/api/v1/chat/completions", "key_env": "OPENROUTER_API_KEY", "model": "<모델 ID>"}
+   ```
+
+URL과 모델 ID는 각 provider의 공식 문서에서 확인합니다.
+
+### 6. 로컬에서 확인하기
 
 Python 3.11 이상이면 설치할 것이 없습니다.
 
@@ -125,7 +174,7 @@ Python 3.11 이상이면 설치할 것이 없습니다.
 python scripts/test_journal.py
 ```
 
-실제 Gemini 호출까지 확인하려면 키를 환경 변수로 주고 실행합니다. `topics/` 아래에 실제 파일이 생기므로 확인 후 지우거나 커밋합니다.
+실제 AI 호출까지 확인하려면 키를 환경 변수로 주고 실행합니다. `topics/` 아래에 실제 파일이 생기므로 확인 후 지우거나 커밋합니다. Copilot은 Actions 전용이라 로컬에서는 건너뜁니다.
 
 ```powershell
 # PowerShell
@@ -138,14 +187,14 @@ python scripts/journal.py topic
 GEMINI_API_KEY="<키>" python scripts/journal.py topic
 ```
 
-### 6. 문제 해결
+### 7. 문제 해결
 
 | 증상 | 확인할 것 |
 |---|---|
 | 아침에 Issue가 안 옴 | `Actions` 탭에서 실행 여부 확인. GitHub 예약 실행은 지연될 수 있으니 수동 실행 |
-| `GEMINI_API_KEY is not set` | Secret 이름이 정확히 `GEMINI_API_KEY`인지 확인 |
-| `Gemini HTTP 429` | 무료 한도 초과. 다음 날 재시도하거나 `GEMINI_MODEL` 변경 |
-| `Gemini HTTP 404` | 모델 이름 폐기. [AI Studio](https://aistudio.google.com/)에서 현재 모델 확인 후 `GEMINI_MODEL` 설정 |
+| `All providers failed` | 아래 줄에 provider별 원인이 나옵니다. `skipped`는 Secret 미등록, `HTTP 401/403`은 잘못된 키, `HTTP 429`는 한도 초과 |
+| `HTTP 404` | 모델 이름 폐기. `config.json`의 해당 provider `model`을 현재 모델로 변경 |
+| `copilot: exit ...` | GitHub 계정의 Copilot 활성화 여부와 남은 사용량 확인 |
 | `Unknown category` | 수동 입력한 `category`가 `config.json`에 없음 |
 | 댓글에 답글이 안 옴 | 저장소 소유자 계정으로 댓글을 달았는지, Issue에 `topic` 라벨이 있는지, Issue가 열려 있는지 확인 |
 | push 실패 | 브랜치 보호 규칙이 봇 커밋을 막는지 확인 |
@@ -157,17 +206,17 @@ GEMINI_API_KEY="<키>" python scripts/journal.py topic
 ├── daily-topic.yml     # 예약 + 수동 주제 생성
 └── discussion.yml      # 댓글 답글, Close 시 기록 정리
 scripts/
-├── journal.py          # Gemini 호출과 텍스트 처리 (Python 표준 라이브러리만 사용)
+├── journal.py          # AI 호출(fallback)과 텍스트 처리 (Python 표준 라이브러리만 사용)
 └── test_journal.py     # self-check
 prompts/
 ├── topic-generator.md  # 주제 생성 프롬프트
 └── discussion.md       # 토론 상대 프롬프트
-config.json             # 관심 분야 목록(영어, Issue 라벨로 사용)과 기본 난이도
+config.json             # 관심 분야(영어, Issue 라벨로 사용), 난이도, AI provider 순서
 topics/                 # 생성된 주제와 토론 기록
 ```
 
-외부 패키지가 없습니다. GitHub I/O는 Runner에 설치된 `gh` CLI가, Gemini 호출은 `urllib`가 담당합니다.
+외부 Python 패키지가 없습니다. GitHub I/O는 Runner에 설치된 `gh` CLI가, AI 호출은 `urllib`(Copilot만 `npx @github/copilot`)가 담당합니다.
 
 ## 범위
 
-지금은 혼자 쓰는 도구입니다. 별도 서버, 데이터베이스, 로그인, 자체 UI, 다중 AI 제공자는 만들지 않습니다. 한 달 사용 후 필요성이 확인된 기능만 추가합니다.
+지금은 혼자 쓰는 도구입니다. 별도 서버, 데이터베이스, 로그인, 자체 UI는 만들지 않습니다. 한 달 사용 후 필요성이 확인된 기능만 추가합니다.

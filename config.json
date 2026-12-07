@@ -10,5 +10,31 @@
     "architecture",
     "engineering-culture"
   ],
-  "difficulty": "중급"
+  "difficulty": "중급",
+  "providers": [
+    {
+      "name": "gemini",
+      "url": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+      "key_env": "GEMINI_API_KEY",
+      "model": "gemini-3.8-flash"
+    },
+    {
+      "name": "copilot",
+      "type": "copilot-cli",
+      "key_env": "GITHUB_TOKEN",
+      "model": "auto"
+    },
+    {
+      "name": "groq",
+      "url": "https://api.groq.com/openai/v1/chat/completions",
+      "key_env": "GROQ_API_KEY",
+      "model": "openai/gpt-oss-120b"
+    },
+    {
+      "name": "cloudflare",
+      "url": "https://api.cloudflare.com/client/v4/accounts/{CLOUDFLARE_ACCOUNT_ID}/ai/v1/chat/completions",
+      "key_env": "CLOUDFLARE_API_TOKEN",
+      "model": "@cf/openai/gpt-oss-120b"
+    }
+  ]
 }

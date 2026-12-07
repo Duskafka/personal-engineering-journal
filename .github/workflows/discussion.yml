@@ -9,7 +9,7 @@ on:
 permissions: {}
 
 jobs:
-  # 저장소 소유자가 열린 topic Issue에 댓글을 달면 Gemini가 반론과 질문으로 답한다.
+  # 저장소 소유자가 열린 topic Issue에 댓글을 달면 AI가 반론과 질문으로 답한다.
   # 다른 사람의 댓글은 무시한다: 공개 저장소에서 내 무료 쿼터가 소진되는 것을 막기 위함.
   # GITHUB_TOKEN으로 단 봇 댓글은 Workflow를 다시 트리거하지 않으므로 무한 루프가 없다.
   reply:
@@ -20,21 +20,26 @@ jobs:
       github.event.comment.user.login == github.repository_owner &&
       contains(github.event.issue.labels.*.name, 'topic')
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15 # fallback까지 가면 Copilot CLI 실행에 최대 5분
     permissions:
       contents: read
       issues: write
+      copilot-requests: write # Copilot CLI fallback (GITHUB_TOKEN 인증)
     concurrency:
       group: reply-${{ github.event.issue.number }}
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Reply with Gemini
+      - name: Reply with AI
         env:
           GH_TOKEN: ${{ github.token }}
+          # AI provider 키. 등록하지 않은 Secret은 빈 값이 되고 해당 provider는 건너뜀 (config.json providers 순서)
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          GITHUB_TOKEN: ${{ github.token }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           OWNER: ${{ github.repository_owner }}
           NUMBER: ${{ github.event.issue.number }}
         run: |

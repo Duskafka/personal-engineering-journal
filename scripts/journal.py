@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Daily engineering topic generator and Issue discussion helper (stdlib only).
 
-Python only talks to Gemini and formats text. All GitHub I/O is done by `gh`
-in the workflows.
+Python only talks to the AI providers and formats text. All GitHub I/O is done
+by `gh` in the workflows. Providers are tried in the order of config.json
+`providers`; one without a key is skipped, one that fails hands over to the next.
 
 Usage:
   journal.py topic                         # env: EVENT_NAME, CATEGORY, KEYWORD
@@ -14,6 +15,8 @@ Usage:
 import json
 import os
 import re
+import shutil
+import subprocess
 import sys
 import tempfile
 import time
@@ -26,8 +29,14 @@ ROOT = Path(__file__).resolve().parent.parent
 TOPICS = ROOT / "topics"
 PROMPTS = ROOT / "prompts"
 KST = timezone(timedelta(hours=9))  # no DST, so a fixed offset is exact (and needs no tzdata on Windows)
-MODEL = os.environ.get("GEMINI_MODEL") or "gemini-3.8-flash"
-API = "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent"
+
+PROVIDER_TYPES = ("openai", "copilot-cli")
+ENV_NAME = re.compile(r"[A-Z][A-Z0-9_]*")
+URL_VAR = re.compile(r"\{([A-Z][A-Z0-9_]*)\}")
+RETRYABLE = (429, 500, 502, 503, 504)
+RETRY_DELAY = 10
+COPILOT_PKG = "@github/copilot@1.0.121"  # pinned: bump deliberately after checking the changelog
+COPILOT_TIMEOUT = 300
 
 FIELDS = ("title", "labels", "difficulty", "background", "perspectives", "context", "slug")
 TEXT_FIELDS = ("title", "difficulty", "background", "context", "slug")
@@ -39,46 +48,139 @@ ARCHIVE_HEADER = "## 토론 기록"
 RECENT_LIMIT = 30
 
 
-# ---------- Gemini ----------
+# ---------- AI providers ----------
 
-def gemini(system, contents, json_mode=False):
-    key = os.environ.get("GEMINI_API_KEY")
-    if not key:
-        sys.exit("GEMINI_API_KEY is not set")
-    body = {"system_instruction": {"parts": [{"text": system}]}, "contents": contents}
-    if json_mode:
-        body["generationConfig"] = {"responseMimeType": "application/json"}
+class ProviderError(Exception):
+    """One provider failed; chat() moves on to the next one."""
+
+
+def load_config():
+    return json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
+
+
+def load_providers(cfg):
+    ps = cfg.get("providers")
+    if not isinstance(ps, list) or not ps:
+        raise ValueError("config.json: providers must be a non-empty list")
+    for p in ps:
+        if not isinstance(p, dict):
+            raise ValueError(f"config.json: provider must be an object: {p!r}")
+        for f in ("name", "key_env", "model"):
+            if not isinstance(p.get(f), str) or not p[f].strip():
+                raise ValueError(f"config.json: provider {p.get('name')!r} needs a non-empty {f!r}")
+        if not ENV_NAME.fullmatch(p["key_env"]):
+            raise ValueError(f"config.json: provider {p['name']!r} key_env must look like MY_API_KEY")
+        kind = p.get("type", "openai")
+        if kind not in PROVIDER_TYPES:
+            raise ValueError(f"config.json: provider {p['name']!r} type must be one of {PROVIDER_TYPES}")
+        if kind == "openai" and not (isinstance(p.get("url"), str) and p["url"].startswith("https://")):
+            raise ValueError(f"config.json: provider {p['name']!r} needs an https:// url")
+    return ps
+
+
+def resolve_url(url, env):
+    """Fill {ENV_NAME} placeholders (e.g. a Cloudflare account id) from the environment."""
+    def fill(m):
+        value = env.get(m.group(1), "").strip()
+        if not value:
+            raise ProviderError(f"{m.group(1)} not set")
+        return value
+    return URL_VAR.sub(fill, url)
+
+
+def call_openai(p, key, system, messages):
+    """Any OpenAI-compatible /chat/completions endpoint (Gemini, Groq, Cloudflare, ...)."""
     req = urllib.request.Request(
-        API.format(MODEL),
-        data=json.dumps(body).encode(),
+        resolve_url(p["url"], os.environ),
+        data=json.dumps({"model": p["model"], "messages": [{"role": "system", "content": system}, *messages]}).encode(),
         # Key goes in a header, never in the URL, so it cannot leak through logged URLs.
-        headers={"Content-Type": "application/json", "x-goog-api-key": key},
+        # Explicit User-Agent: Cloudflare-fronted APIs (Groq) block urllib's default one with 403 "error code: 1010".
+        headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}", "User-Agent": "engineering-journal/1.0"},
     )
-    for attempt in range(3):
+    for attempt in range(2):
         try:
             with urllib.request.urlopen(req, timeout=120) as resp:
                 data = json.load(resp)
             break
         except urllib.error.HTTPError as e:
-            detail = e.read().decode(errors="replace")[:2000]
-            if e.code in (429, 500, 502, 503, 504) and attempt < 2:
-                print(f"Gemini HTTP {e.code}, retrying", file=sys.stderr)
-                time.sleep(15 * (attempt + 1))
+            detail = e.read().decode(errors="replace")[:500]
+            if e.code in RETRYABLE and attempt == 0:
+                time.sleep(RETRY_DELAY)
                 continue
-            sys.exit(f"Gemini HTTP {e.code}: {detail}")
-        except urllib.error.URLError as e:
-            if attempt < 2:
-                time.sleep(15 * (attempt + 1))
+            raise ProviderError(f"HTTP {e.code}: {detail}")
+        except (urllib.error.URLError, TimeoutError) as e:
+            if attempt == 0:
+                time.sleep(RETRY_DELAY)
                 continue
-            sys.exit(f"Gemini network error: {e.reason}")
+            raise ProviderError(f"network error: {getattr(e, 'reason', e)}")
+        except ValueError:
+            raise ProviderError("response is not JSON")
     try:
-        parts = data["candidates"][0]["content"]["parts"]
-    except (KeyError, IndexError):
-        sys.exit(f"Gemini returned no candidates: {json.dumps(data, ensure_ascii=False)[:1000]}")
-    text = "".join(p.get("text", "") for p in parts if not p.get("thought")).strip()
+        text = (data["choices"][0]["message"]["content"] or "").strip()
+    except (KeyError, IndexError, TypeError):
+        raise ProviderError(f"unexpected response: {json.dumps(data, ensure_ascii=False)[:300]}")
     if not text:
-        sys.exit("Gemini returned empty text")
+        raise ProviderError("empty response")
     return text
+
+
+def copilot_prompt(system, messages):
+    """The CLI takes one prompt, so the conversation is flattened with role tags."""
+    tags = {"user": "사용자", "assistant": "AI"}
+    convo = "\n\n".join(f"[{tags[m['role']]}]\n{m['content']}" for m in messages)
+    return (
+        f"{system}\n\n---\n\n"
+        "아래 대화의 마지막 [사용자] 메시지에 답하라. 도구는 쓰지 말고, 답변 텍스트만 출력하라.\n\n"
+        f"{convo}"
+    )
+
+
+def call_copilot(p, key, system, messages):
+    """GitHub Copilot CLI, authenticated by the workflow's GITHUB_TOKEN (copilot-requests: write)."""
+    npx = shutil.which("npx")
+    if not npx:
+        raise ProviderError("npx not found")
+    # ponytail: relies only on -p/-s/--model; tool use is denied because non-interactive runs
+    # reject anything not pre-approved. Add --available-tools/--deny-tool if a future CLI changes that.
+    with tempfile.TemporaryDirectory() as empty:
+        # Empty cwd (no repo files) and a minimal env (no other AI keys) for an agent that reads untrusted text.
+        env = {"PATH": os.environ.get("PATH", ""), "HOME": os.environ.get("HOME", empty), "GITHUB_TOKEN": key}
+        cmd = [npx, "-y", COPILOT_PKG, "-p", copilot_prompt(system, messages), "-s", "--model", p["model"]]
+        try:
+            r = subprocess.run(cmd, cwd=empty, env=env, capture_output=True, text=True,
+                               encoding="utf-8", errors="replace", timeout=COPILOT_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            raise ProviderError(f"timed out after {COPILOT_TIMEOUT}s")
+        except OSError as e:
+            raise ProviderError(f"could not start: {e}")
+    if r.returncode != 0:
+        raise ProviderError(f"exit {r.returncode}: {(r.stderr or r.stdout).strip()[-500:]}")
+    text = r.stdout.strip()
+    if not text:
+        raise ProviderError("empty response")
+    return text
+
+
+def chat(system, messages, providers):
+    """Try providers in order. Returns (text, "name/model") or exits listing every failure."""
+    errors = []
+    for p in providers:
+        label = f"{p['name']}/{p['model']}"
+        key = os.environ.get(p["key_env"], "").strip()
+        if not key:
+            errors.append(f"{p['name']}: skipped ({p['key_env']} not set)")
+            print(errors[-1], file=sys.stderr)
+            continue
+        call = call_copilot if p.get("type") == "copilot-cli" else call_openai
+        try:
+            text = call(p, key, system, messages)
+        except ProviderError as e:
+            errors.append(f"{p['name']}: {e}")
+            print(f"{label} failed: {e}", file=sys.stderr)
+            continue
+        print(f"Answered by {label}", file=sys.stderr)
+        return text, label
+    sys.exit("All providers failed:\n" + "\n".join(f"- {x}" for x in errors))
 
 
 # ---------- topic ----------
@@ -105,8 +207,11 @@ def pick_labels(raw, primary, allowed):
 
 def parse_topic(text, primary, allowed):
     """Parse and validate the model's JSON. Raises ValueError on anything off-spec."""
-    text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip())
-    t = json.loads(text)
+    # No provider-specific JSON mode: take the outermost {...}, which also drops code fences and chatter.
+    start, end = text.find("{"), text.rfind("}")
+    if start == -1 or end < start:
+        raise ValueError("no JSON object in response")
+    t = json.loads(text[start:end + 1])
     if not isinstance(t, dict):
         raise ValueError("not an object")
     for f in FIELDS:
@@ -129,7 +234,7 @@ def slugify(s):
     return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")[:60].strip("-") or "topic"
 
 
-def render(t, day):
+def render(t, day, model):
     perspectives = "\n".join(f"- {x.strip()}" for x in t["perspectives"])
     return (
         "---\n"
@@ -138,6 +243,7 @@ def render(t, day):
         f"category: {t['labels'][0]}\n"
         f"labels: [{', '.join(t['labels'])}]\n"
         f"difficulty: {t['difficulty']}\n"
+        f"model: {json.dumps(model)}\n"
         "---\n\n"
         f"# {t['title']}\n\n"
         f"- 분야: {', '.join(t['labels'])}\n"
@@ -167,7 +273,7 @@ def issue_body(md, rel_path):
         f"{strip_frontmatter(md)}\n---\n\n"
         "**진행 방법**\n"
         "1. 첫 댓글에 토론 전 나의 생각을 적는다.\n"
-        "2. 댓글을 달 때마다 Gemini가 반론과 후속 질문을 단다. 결론은 대신 내리지 않는다.\n"
+        "2. 댓글을 달 때마다 AI가 반론과 후속 질문을 단다. 결론은 대신 내리지 않는다.\n"
         "3. 마지막 댓글에 최종 생각과 처음과 달라진 점을 적고 Issue를 Close한다. 토론 전체가 기록 파일에 정리된다.\n\n"
         f"<!-- file: {rel_path} -->\n"
     )
@@ -192,9 +298,10 @@ def cmd_topic():
         print(f"Topic for {day} already exists, skipping")
         return
 
-    cfg = json.loads((ROOT / "config.json").read_text(encoding="utf-8"))
+    cfg = load_config()
     try:
         cats = load_categories(cfg)
+        providers = load_providers(cfg)
     except ValueError as e:
         sys.exit(str(e))
     category = os.environ.get("CATEGORY", "").strip() or cats[now.toordinal() % len(cats)]
@@ -214,15 +321,16 @@ def cmd_topic():
         request += "\n최근 다룬 주제 (겹치지 않게 할 것):\n" + "\n".join(f"- {x}" for x in recent) + "\n"
 
     system = (PROMPTS / "topic-generator.md").read_text(encoding="utf-8")
-    contents = [{"role": "user", "parts": [{"text": request}]}]
+    messages = [{"role": "user", "content": request}]
     for attempt in range(2):  # one retry when the model breaks the JSON contract
+        text, model = chat(system, messages, providers)
         try:
-            t = parse_topic(gemini(system, contents, json_mode=True), category, cats)
+            t = parse_topic(text, category, cats)
             break
         except ValueError as e:  # json.JSONDecodeError is a ValueError
-            print(f"Invalid topic response: {e}", file=sys.stderr)
+            print(f"Invalid topic response from {model}: {e}", file=sys.stderr)
     else:
-        sys.exit("Gemini did not return a valid topic; no file written")
+        sys.exit("No valid topic returned; no file written")
 
     base = f"{day}-{slugify(t['slug'])}"
     path = month_dir / f"{base}.md"
@@ -231,7 +339,7 @@ def cmd_topic():
         path = month_dir / f"{base}-{n}.md"
         n += 1
     month_dir.mkdir(parents=True, exist_ok=True)
-    md = render(t, day)
+    md = render(t, day, model)
     path.write_text(md, encoding="utf-8")
     rel = path.relative_to(ROOT).as_posix()
 
@@ -260,26 +368,36 @@ def thread_comments(thread, owner):
             yield login, c
 
 
-def build_contents(thread, owner):
+def build_messages(thread, owner):
     topic = MARKER.sub("", thread["body"]).strip()
     turns = [("user", f"오늘의 주제:\n{thread['title']}\n\n{topic}")]
     for login, c in thread_comments(thread, owner):
-        role = "model" if is_bot(login) else "user"
+        role = "assistant" if is_bot(login) else "user"
         if turns[-1][0] == role:  # merge consecutive turns of the same role
             turns[-1] = (role, f"{turns[-1][1]}\n\n{c['body']}")
         else:
             turns.append((role, c["body"]))
-    return [{"role": r, "parts": [{"text": t}]} for r, t in turns]
+    return [{"role": r, "content": t} for r, t in turns]
+
+
+def reply_footer(model):
+    # Code span: a model id like "@cf/..." must not turn into a GitHub @mention.
+    return f"\n\n<sub>— `{model}`</sub>\n"
 
 
 def cmd_reply(thread_path, out_path):
     thread = json.loads(Path(thread_path).read_text(encoding="utf-8"))
-    contents = build_contents(thread, os.environ["OWNER"])
-    if contents[-1]["role"] != "user":
+    messages = build_messages(thread, os.environ["OWNER"])
+    if messages[-1]["role"] != "user":
         print("Last turn is already a reply, nothing to do")
         return
+    try:
+        providers = load_providers(load_config())
+    except ValueError as e:
+        sys.exit(str(e))
     system = (PROMPTS / "discussion.md").read_text(encoding="utf-8")
-    Path(out_path).write_text(gemini(system, contents), encoding="utf-8")
+    text, model = chat(system, messages, providers)
+    Path(out_path).write_text(text + reply_footer(model), encoding="utf-8")
 
 
 def extract_path(body):
@@ -294,7 +412,7 @@ def archive_text(existing, thread, owner):
     head = existing.split(f"\n{ARCHIVE_HEADER}\n", 1)[0].rstrip("\n")
     out = [head, "", ARCHIVE_HEADER, "", f"> 원본 Issue: {thread['url']}", ""]
     for login, c in thread_comments(thread, owner):
-        who = "Gemini" if is_bot(login) else login
+        who = "AI" if is_bot(login) else login
         when = datetime.fromisoformat(c["createdAt"].replace("Z", "+00:00")).astimezone(KST)
         out += [f"### {who} · {when:%Y-%m-%d %H:%M}", "", c["body"].strip(), ""]
     return "\n".join(out)
