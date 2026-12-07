@@ -1,0 +1,60 @@
+name: Daily Topic
+
+on:
+  schedule:
+    - cron: '0 23 * * *' # 08:00 KST. GitHub 부하로 지연될 수 있음
+  workflow_dispatch:
+    inputs:
+      category:
+        description: '분야. config.json categories 중 하나 (예: database). 비우면 순환'
+        required: false
+      keyword:
+        description: '함께 고려할 키워드 (선택)'
+        required: false
+
+permissions:
+  contents: write # 주제 파일 커밋
+  issues: write   # 주제 Issue 생성
+
+# discussion.yml의 archive Job과 같은 그룹: 커밋 충돌 방지
+concurrency:
+  group: journal-commit
+  cancel-in-progress: false
+
+jobs:
+  topic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Generate topic
+        id: topic
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+          EVENT_NAME: ${{ github.event_name }}
+          CATEGORY: ${{ inputs.category }}
+          KEYWORD: ${{ inputs.keyword }}
+        run: python3 scripts/journal.py topic
+
+      - name: Commit topic and open issue
+        if: steps.topic.outputs.path != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TOPIC_PATH: ${{ steps.topic.outputs.path }}
+          TITLE: ${{ steps.topic.outputs.title }}
+          ISSUE_BODY: ${{ steps.topic.outputs.issue_body }}
+          LABELS: ${{ steps.topic.outputs.labels }} # topic,<category>,... (validated against config.json)
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add "$TOPIC_PATH"
+          git commit -m "topic: $TITLE"
+          git push
+          gh label create topic --color 0E8A16 --description 'Daily engineering topic' --force
+          # Category labels: create on first use, leave existing ones untouched
+          for l in $(echo "$LABELS" | tr ',' ' '); do
+            [ "$l" = topic ] || gh label create "$l" --color 1D76DB 2>/dev/null || true
+          done
+          gh issue create --title "$TITLE" --label "$LABELS" --body-file "$ISSUE_BODY"
