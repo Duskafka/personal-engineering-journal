@@ -13,13 +13,13 @@ layout: default
 
 # 주제 색인
 
-완료 0 · 진행 중 2 · 주 연속 0주 · 내 댓글 0 · 평균 토론 턴 0
+완료 1 · 진행 중 1 · 주 연속 1주 · 내 댓글 4 · 평균 토론 턴 4.0
 
 ## database (1)
 
 | 날짜 | 주제 | 난이도 | 상태 | 내 댓글 | 결론 |
 |---|---|---|---|---|---|
-| 2026-12-07 | [데이터베이스의 정합성을 유지하면서 읽기 성능을 높이기 위해 비정규화를 도입할 때, 어느 지점까지 감수하고 어떤 대체 수단을 선택해야 하는가?](https://github.com/Duskafka/personal-engineering-journal/blob/main/topics/2026/12/2026-12-07-database-denormalization-consistency-tradeoff.md) | 중급 | 진행 중 | - | - |
+| 2026-12-07 | [데이터베이스의 정합성을 유지하면서 읽기 성능을 높이기 위해 비정규화를 도입할 때, 어느 지점까지 감수하고 어떤 대체 수단을 선택해야 하는가?](https://github.com/Duskafka/personal-engineering-journal/blob/main/topics/2026/12/2026-12-07-database-denormalization-consistency-tradeoff.md) | 중급 | 완료 12-08 | 4 | 읽기 빈도와 데이터의 성격을 기준으로 비정규화를 제한적으로 도입해야 한다고 본다. 현재 제약을 결정하는 데… |
 
 ## system-design (1)
 
