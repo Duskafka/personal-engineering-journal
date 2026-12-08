@@ -57,7 +57,7 @@ CONCLUSION_HEADER = "## 결론"
 CONCLUSION_MARK = "<!-- conclusion -->"
 END = "end"  # /end: handled in code (conclude job), not a prompts/commands file
 # argument checklist (Toulmin: claim+grounds, rebuttal, qualifier; plus alternatives and a settled position)
-CHECKS = (("주장", "주장·근거"), ("반례", "반례 대응"), ("조건", "조건·한계"), ("대안", "대안 비교"), ("입장", "입장 정리"))
+CHECKS = ("주장", "반례", "조건", "대안", "입장")  # 주장·근거, 반례 대응, 조건·한계, 대안 비교, 입장 정리
 PROGRESS_LINE = re.compile(r"^[\s*_>-]*진행도[\s*_]*[:：](.*)$")
 PROGRESS_MARK = re.compile(r"<!-- progress: ([01]{5}) -->")
 DONE_PREFIX = "완료: "
@@ -370,7 +370,7 @@ def issue_body(md, rel_path, model):
         f"{strip_frontmatter(md).rstrip()}{signature(model)}\n---\n\n"
         "**진행 방법**\n"
         "1. 첫 댓글에 토론 전 나의 생각을 적는다.\n"
-        "2. 댓글을 달 때마다 AI가 반론과 후속 질문, 논증 진행도를 단다. 토론 중에는 결론을 대신 내리지 않는다.\n"
+        "2. 댓글을 달 때마다 AI가 반론과 후속 질문을 단다. 토론 중에는 결론을 대신 내리지 않는다.\n"
         "3. 충분히 깊어지면 AI가 마무리를 제안한다. 댓글 맨 앞에 `/end`를 쓰면 결론이 정리되고 Issue가 닫힌다. "
         "직접 Close해도 토론 전체가 기록 파일에 정리된다.\n\n"
         f"{command_help()}"
@@ -520,9 +520,9 @@ def split_progress(text):
         return text.rstrip(), None
     body = "\n".join(lines[:idx] + lines[idx + 1:]).rstrip()
     marks = {k: v.upper() for k, v in re.findall(r"(\w+)\s*=\s*([OoXx])", PROGRESS_LINE.match(lines[idx]).group(1))}
-    if any(k not in marks for k, _ in CHECKS):
+    if any(k not in marks for k in CHECKS):
         return body, None
-    return body, {k for k, _ in CHECKS if marks[k] == "O"}
+    return body, {k for k in CHECKS if marks[k] == "O"}
 
 
 def previous_progress(thread, owner):
@@ -531,15 +531,16 @@ def previous_progress(thread, owner):
     for login, c in thread_comments(thread, owner):
         if is_bot(login):
             for m in PROGRESS_MARK.finditer(c["body"]):
-                done |= {k for (k, _), bit in zip(CHECKS, m.group(1)) if bit == "1"}
+                done |= {k for k, bit in zip(CHECKS, m.group(1)) if bit == "1"}
     return done
 
 
 def progress_block(checked, my_comments, rule):
+    """Hidden progress marker (read back by previous_progress), plus the /end suggestion once the rule is met.
+    The checklist itself is never shown in the reply."""
     min_comments, min_checks = rule
-    items = " ".join(f"{'☑' if k in checked else '☐'} {label}" for k, label in CHECKS)
-    bits = "".join("1" if k in checked else "0" for k, _ in CHECKS)
-    out = f"\n\n**논증 진행 {len(checked)}/{len(CHECKS)}** {items}\n<!-- progress: {bits} -->"
+    bits = "".join("1" if k in checked else "0" for k in CHECKS)
+    out = f"\n\n<!-- progress: {bits} -->"
     if my_comments >= min_comments and len(checked) >= min_checks:
         out += (f"\n\n> 충분히 깊어졌습니다. 댓글 맨 앞에 `/{END}`를 쓰면 결론을 정리하고 Issue를 닫습니다. "
                 f"`/{END}` 뒤에 내 결론을 쓰면 그 문장이 결론이 됩니다. 더 이어가도 됩니다.")

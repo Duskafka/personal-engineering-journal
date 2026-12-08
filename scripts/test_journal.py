@@ -367,8 +367,8 @@ def test_progress():
     rule = (3, 4)
     four = {"주장", "반례", "조건", "대안"}
     block = journal.progress_block(four, 3, rule)
-    assert "**논증 진행 4/5** ☑ 주장·근거 ☑ 반례 대응 ☑ 조건·한계 ☑ 대안 비교 ☐ 입장 정리" in block
-    assert "<!-- progress: 11110 -->" in block and "`/end`" in block
+    assert block.startswith("\n\n<!-- progress: 11110 -->") and "`/end`" in block
+    assert "논증 진행" not in block and "☑" not in block  # the checklist is never shown
     assert "`/end`" not in journal.progress_block(four, 2, rule)  # too few of my comments
     assert "`/end`" not in journal.progress_block({"주장", "반례", "조건"}, 9, rule)  # too few checks
 
@@ -414,10 +414,10 @@ def test_reply_progress_and_end():
     earlier = comment("github-actions", "q" + journal.progress_block({"대안"}, 2, (3, 4)))
     thread = {**THREAD, "comments": [comment("me", "1"), earlier, comment("me", "2"), comment("me", "3")]}
     out = run_with_fake_chat(journal.cmd_reply, thread, [rule_line])
-    assert out.startswith("반론\n\n**논증 진행 4/5**") and "진행도:" not in out  # 3 from AI + 대안 from before
+    assert out.startswith("반론\n\n<!-- progress: 11110 -->") and "진행도:" not in out  # 3 from AI + 대안 before
     assert "`/end`를 쓰면" in out and out.rstrip().endswith("<sub>— `fake/m`</sub>")
     out = run_with_fake_chat(journal.cmd_reply, thread, ["형식을 어긴 답글"])
-    assert out.startswith("형식을 어긴 답글") and "논증 진행" not in out  # progress left out, reply still posted
+    assert out.startswith("형식을 어긴 답글") and "progress" not in out  # progress left out, reply still posted
 
     ended = {**THREAD, "comments": [comment("me", "1"), comment("me", "/end")]}
     assert run_with_fake_chat(journal.cmd_reply, ended, []) is None  # the conclude job handles /end
