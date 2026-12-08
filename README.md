@@ -69,7 +69,7 @@ git push -u origin main
 1. 저장소의 `Actions` 탭 → 왼쪽 `Daily Topic` → `Run workflow` → `Run workflow`.
 2. 1분 정도 기다린 뒤 확인합니다.
    - `topics/YYYY/MM/` 아래에 새 파일이 커밋되었는가? 파일 앞부분의 `model:`에 어떤 AI가 썼는지 기록됩니다.
-   - `Issues` 탭에 `topic` 라벨과 분야 라벨이 붙은 Issue가 생겼는가?
+   - `Issues` 탭에 `topic` 라벨과 분야 라벨이 붙은 Issue가 생겼는가? 주제 본문 바로 아래에 주제를 만든 AI가 `— gemini/gemini-3.8-flash`처럼 표시됩니다.
 3. 그 Issue에 아무 댓글이나 달고 1분 안에 AI 답글이 오는지 확인합니다. 답글 끝에 답한 모델 이름이 붙습니다.
 
 이후에는 매일 08:00 KST 전후로 자동 실행됩니다.
@@ -165,13 +165,43 @@ git push -u origin main
 
 URL과 모델 ID는 각 provider의 공식 문서에서 확인합니다.
 
-### 6. 로컬에서 확인하기
+### 6. GitHub 프로필에 카드 달기
+
+Close해서 기록까지 정리된 주제를 모아 카드 이미지로 만듭니다. 프로필 README(`<사용자명>/<사용자명>` 저장소)에 넣으면 어떤 주제를 고민해 왔는지 보여줄 수 있습니다.
+
+카드에 표시되는 것:
+
+- **고민 완료:** Close되어 `## 토론 기록`이 정리된 주제 수
+- **주 연속:** 완료한 주제가 있는 주(월~일)가 연속된 수. 이번 주에 아직 완료가 없어도 주가 끝날 때까지는 유지됩니다
+- **분야:** 완료한 주제의 분야별 개수 (상위 5개)
+- **최근 고민:** 최근 완료한 주제 5개 (완료일 · 분야 · 제목)
+
+카드는 `stats/card-dark.svg`와 `stats/card-light.svg`로 저장되고, 매일 주제를 만들 때와 Issue를 Close할 때 자동으로 갱신됩니다.
+
+프로필 README에 아래 코드를 붙여넣습니다. 보는 사람의 GitHub 테마에 맞춰 다크/라이트 카드가 선택되고, 카드를 누르면 이 저장소로 이동합니다. `Duskafka/personal-engineering-journal`은 자기 저장소 경로로 바꿉니다.
+
+```html
+<a href="https://github.com/Duskafka/personal-engineering-journal">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Duskafka/personal-engineering-journal/main/stats/card-dark.svg">
+    <img src="https://raw.githubusercontent.com/Duskafka/personal-engineering-journal/main/stats/card-light.svg" alt="Engineering Journal: 완료한 고민, 주 연속 기록, 최근 고민">
+  </picture>
+</a>
+```
+
+> GitHub는 README 이미지를 캐시하므로 카드가 갱신된 뒤 프로필에 보이기까지 몇 분 걸릴 수 있습니다.
+
+### 7. 로컬에서 확인하기
 
 Python 3.11 이상이면 설치할 것이 없습니다.
 
 ```bash
 # 로직 self-check (네트워크 사용 안 함)
 python scripts/test_journal.py
+python scripts/test_card.py
+
+# 현재 topics/ 기준으로 카드 생성 → stats/
+python scripts/card.py
 ```
 
 실제 AI 호출까지 확인하려면 키를 환경 변수로 주고 실행합니다. `topics/` 아래에 실제 파일이 생기므로 확인 후 지우거나 커밋합니다. Copilot은 Actions 전용이라 로컬에서는 건너뜁니다.
@@ -187,7 +217,7 @@ python scripts/journal.py topic
 GEMINI_API_KEY="<키>" python scripts/journal.py topic
 ```
 
-### 7. 문제 해결
+### 8. 문제 해결
 
 | 증상 | 확인할 것 |
 |---|---|
@@ -198,6 +228,7 @@ GEMINI_API_KEY="<키>" python scripts/journal.py topic
 | `Unknown category` | 수동 입력한 `category`가 `config.json`에 없음 |
 | 댓글에 답글이 안 옴 | 저장소 소유자 계정으로 댓글을 달았는지, Issue에 `topic` 라벨이 있는지, Issue가 열려 있는지 확인 |
 | push 실패 | 브랜치 보호 규칙이 봇 커밋을 막는지 확인 |
+| 프로필 카드가 안 바뀜 | 이미지 캐시 때문에 몇 분 기다림. `stats/` 커밋이 있는지 확인 |
 
 ## 구성
 
@@ -207,12 +238,15 @@ GEMINI_API_KEY="<키>" python scripts/journal.py topic
 └── discussion.yml      # 댓글 답글, Close 시 기록 정리
 scripts/
 ├── journal.py          # AI 호출(fallback)과 텍스트 처리 (Python 표준 라이브러리만 사용)
-└── test_journal.py     # self-check
+├── card.py             # 프로필 카드 SVG 생성
+├── test_journal.py     # self-check
+└── test_card.py        # self-check
 prompts/
 ├── topic-generator.md  # 주제 생성 프롬프트
 └── discussion.md       # 토론 상대 프롬프트
 config.json             # 관심 분야(영어, Issue 라벨로 사용), 난이도, AI provider 순서
 topics/                 # 생성된 주제와 토론 기록
+stats/                  # 프로필 카드 (자동 생성)
 ```
 
 외부 Python 패키지가 없습니다. GitHub I/O는 Runner에 설치된 `gh` CLI가, AI 호출은 `urllib`(Copilot만 `npx @github/copilot`)가 담당합니다.

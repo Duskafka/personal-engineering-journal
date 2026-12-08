@@ -78,8 +78,10 @@ def test_render_and_recent_titles():
     assert "- 분야: distributed-systems, database" in md
     assert "# 캐시 무효화는 언제 포기해야 하는가?" in md
     assert "- 관점 2" in md
-    body = journal.issue_body(md, "topics/2026/12/2026-12-08-x.md")
+    body = journal.issue_body(md, "topics/2026/12/2026-12-08-x.md", "gemini/gemini-3.8-flash")
     assert not body.startswith("---")
+    sig = "- 관점 2\n\n## 실무 맥락\n\n맥락\n\n<sub>— `gemini/gemini-3.8-flash`</sub>\n\n---\n\n**진행 방법**"
+    assert sig in body  # signature right under the topic, blank line before the divider
     assert journal.extract_path(body) == "topics/2026/12/2026-12-08-x.md"
     with tempfile.TemporaryDirectory() as d:
         p = Path(d) / "2026" / "12" / "2026-12-08-x.md"
@@ -120,15 +122,24 @@ def test_build_messages_and_copilot_prompt():
     assert "[AI]\ncounter" in prompt
 
 
-def test_reply_footer_never_mentions():
-    assert "`cloudflare/@cf/openai/gpt-oss-120b`" in journal.reply_footer("cloudflare/@cf/openai/gpt-oss-120b")
+def test_signature_never_mentions():
+    assert "`cloudflare/@cf/openai/gpt-oss-120b`" in journal.signature("cloudflare/@cf/openai/gpt-oss-120b")
 
 
 def test_archive_idempotent():
     once = journal.archive_text("# Topic\n", THREAD, "me")
     assert "## 토론 기록" in once and "### AI · 2026-12-08 09:02" in once
     assert "spam" not in once
+    assert "완료:" not in once  # no closedAt, no completion line
     assert journal.archive_text(once, THREAD, "me") == once
+
+
+def test_archive_completion_date():
+    # closed at 16:00 UTC = 01:00 KST next day
+    closed = journal.archive_text("# Topic\n", {**THREAD, "closedAt": "2026-12-08T16:00:00Z"}, "me")
+    assert "> 원본 Issue: https://github.com/o/r/issues/1\n>\n> 완료: 2026-12-09\n" in closed
+    reclosed = journal.archive_text(closed, {**THREAD, "closedAt": "2026-12-20T01:00:00Z"}, "me")
+    assert "> 완료: 2026-12-20" in reclosed and "2026-12-09" not in reclosed
 
 
 PROVIDERS = [

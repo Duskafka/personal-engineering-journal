@@ -49,7 +49,7 @@ jobs:
             gh issue comment "$NUMBER" --body-file "$RUNNER_TEMP/reply.md"
           fi
 
-  # topic Issue를 Close하면 토론 전체를 주제 파일에 덧붙여 커밋한다.
+  # topic Issue를 Close하면 토론 전체를 주제 파일에 덧붙이고, 프로필 카드(stats/)를 갱신해 커밋한다.
   archive:
     if: >-
       github.event_name == 'issues' &&
@@ -71,9 +71,10 @@ jobs:
           OWNER: ${{ github.repository_owner }}
           NUMBER: ${{ github.event.issue.number }}
         run: |
-          gh issue view "$NUMBER" --json title,body,comments,url > "$RUNNER_TEMP/thread.json"
+          gh issue view "$NUMBER" --json title,body,comments,url,closedAt > "$RUNNER_TEMP/thread.json"
           python3 scripts/journal.py archive "$RUNNER_TEMP/thread.json"
+          python3 scripts/card.py
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add topics/
+          git add topics/ stats/
           git diff --cached --quiet || { git commit -m "archive: discussion of #$NUMBER"; git push; }

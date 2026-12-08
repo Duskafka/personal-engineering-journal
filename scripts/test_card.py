@@ -1,0 +1,100 @@
+"""Plain-assert self-check for card.py. Run: python scripts/test_card.py"""
+import tempfile
+import xml.etree.ElementTree as ET
+from datetime import date, timedelta
+from pathlib import Path
+
+import card
+
+WED = date(2026, 12, 9)  # a Wednesday; its week starts Mon 2026-12-07
+
+
+def weeks_ago(n, day_offset=0):
+    return WED - timedelta(weeks=n) + timedelta(days=day_offset)
+
+
+def test_weekly_streak():
+    assert card.weekly_streak([], WED) == 0
+    assert card.weekly_streak([WED], WED) == 1
+    assert card.weekly_streak([WED, weeks_ago(1), weeks_ago(2)], WED) == 3
+    # several completions in one week count once
+    assert card.weekly_streak([WED, weeks_ago(0, -2), weeks_ago(1)], WED) == 2
+    # current week still in grace: nothing yet this week, streak counted up to last week
+    assert card.weekly_streak([weeks_ago(1), weeks_ago(2)], WED) == 2
+    # a gap resets
+    assert card.weekly_streak([WED, weeks_ago(2), weeks_ago(3)], WED) == 1
+    # last completion two weeks ago: streak is over
+    assert card.weekly_streak([weeks_ago(2)], WED) == 0
+    # weeks run Mon-Sun: Sun 12-06 and Mon 12-07 are two consecutive weeks; today is Sun 12-13
+    assert card.weekly_streak([date(2026, 12, 7), date(2026, 12, 6)], date(2026, 12, 13)) == 2
+    assert card.weekly_streak([date(2026, 12, 7), date(2026, 12, 13)], date(2026, 12, 13)) == 1
+
+
+def write_topic(root, name, title, category, day, archived=True, done=None):
+    path = root / day[:4] / day[5:7] / f"{day}-{name}.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = f'---\ndate: {day}\ntitle: "{title}"\ncategory: {category}\nlabels: [{category}]\n---\n\n# {title}\n'
+    if archived:
+        text += "\n## 토론 기록\n\n> 원본 Issue: https://github.com/o/r/issues/1\n"
+        if done:
+            text += f">\n> 완료: {done}\n"
+    path.write_text(text, encoding="utf-8")
+
+
+def test_load_and_summarize():
+    with tempfile.TemporaryDirectory() as d:
+        root = Path(d)
+        write_topic(root, "a", "A 질문", "database", "2026-11-30", done="2026-12-08")
+        write_topic(root, "b", "B 질문", "network", "2026-12-01")  # no completion line: falls back to date
+        write_topic(root, "c", "C 질문", "database", "2026-12-02", archived=False)  # still open
+        (root / "2026" / "12" / "broken.md").write_text("# x\n\n## 토론 기록\nno frontmatter\n", encoding="utf-8")
+        items = card.load_completed(root)
+    assert sorted(i["title"] for i in items) == ["A 질문", "B 질문"]
+    by_title = {i["title"]: i for i in items}
+    assert by_title["A 질문"]["done"] == date(2026, 12, 8)
+    assert by_title["B 질문"]["done"] == date(2026, 12, 1)
+    s = card.summarize(items, WED)
+    assert s["total"] == 2
+    assert s["streak"] == 2  # weeks of 12-07 and 11-30
+    assert s["categories"] == [("database", 1), ("network", 1)]  # ties sorted by name
+    assert [i["title"] for i in s["recent"]] == ["A 질문", "B 질문"]  # newest completion first
+
+
+def test_top_categories_and_recent_limits():
+    items = [{"date": WED, "done": WED - timedelta(days=i), "title": f"t{i}", "category": f"c{i % 7}"} for i in range(20)]
+    s = card.summarize(items, WED)
+    assert len(s["categories"]) == card.TOP_CATEGORIES
+    assert s["categories"][0][1] >= s["categories"][-1][1]
+    assert [i["title"] for i in s["recent"]] == ["t0", "t1", "t2", "t3", "t4"]
+
+
+def test_fit():
+    assert card.fit("short", 200, 12) == "short"
+    long_ko = "캐시 무효화는 언제 포기해야 하는가에 대한 아주 긴 질문 제목입니다"
+    cut = card.fit(long_ko, 120, 12)
+    assert cut.endswith("…") and len(cut) < len(long_ko)
+    assert card.text_width(cut, 12) <= 120 + 1
+    assert card.fit("a < b & c", 200, 12) == "a &lt; b &amp; c"
+
+
+def test_render_svg():
+    items = [
+        {"date": WED, "done": WED, "title": "<script>alert(1)</script> & 질문", "category": "database"},
+        {"date": WED, "done": WED, "title": "두 번째", "category": "network"},
+    ]
+    s = card.summarize(items, WED)
+    empty = card.summarize([], WED)
+    for theme in card.THEMES:
+        for stats in (s, empty):
+            svg = card.render_svg(stats, theme)
+            ET.fromstring(svg)  # well-formed XML
+            assert f"{stats['total']} topics completed" in svg
+        assert "<script>" not in card.render_svg(s, theme)
+        assert "아직 완료한 고민이 없습니다" in card.render_svg(empty, theme)
+
+
+if __name__ == "__main__":
+    for name, fn in list(globals().items()):
+        if name.startswith("test_"):
+            fn()
+    print("ok")

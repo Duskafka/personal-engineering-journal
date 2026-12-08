@@ -45,6 +45,7 @@ CATEGORY_NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")  # safe as a GitHub label 
 MAX_LABELS = 3
 MARKER = re.compile(r"<!-- file: (topics/\d{4}/\d{2}/[A-Za-z0-9_-]+\.md) -->")
 ARCHIVE_HEADER = "## 토론 기록"
+DONE_PREFIX = "완료: "
 RECENT_LIMIT = 30
 
 
@@ -268,9 +269,16 @@ def recent_titles(topics_dir, limit=RECENT_LIMIT):
     return titles
 
 
-def issue_body(md, rel_path):
+def signature(model):
+    """Which AI wrote this, for Issue bodies and reply comments.
+    Code span: a model id like "@cf/..." must not turn into a GitHub @mention."""
+    return f"\n\n<sub>— `{model}`</sub>\n"
+
+
+def issue_body(md, rel_path, model):
+    # The blank line before "---" matters: right under text it would turn that line into a heading.
     return (
-        f"{strip_frontmatter(md)}\n---\n\n"
+        f"{strip_frontmatter(md).rstrip()}{signature(model)}\n---\n\n"
         "**진행 방법**\n"
         "1. 첫 댓글에 토론 전 나의 생각을 적는다.\n"
         "2. 댓글을 달 때마다 AI가 반론과 후속 질문을 단다. 결론은 대신 내리지 않는다.\n"
@@ -344,7 +352,7 @@ def cmd_topic():
     rel = path.relative_to(ROOT).as_posix()
 
     body_file = Path(os.environ.get("RUNNER_TEMP") or tempfile.gettempdir()) / "issue.md"
-    body_file.write_text(issue_body(md, rel), encoding="utf-8")
+    body_file.write_text(issue_body(md, rel, model), encoding="utf-8")
     set_output(
         path=rel,
         title=f"[{day}] {t['title']}",
@@ -380,11 +388,6 @@ def build_messages(thread, owner):
     return [{"role": r, "content": t} for r, t in turns]
 
 
-def reply_footer(model):
-    # Code span: a model id like "@cf/..." must not turn into a GitHub @mention.
-    return f"\n\n<sub>— `{model}`</sub>\n"
-
-
 def cmd_reply(thread_path, out_path):
     thread = json.loads(Path(thread_path).read_text(encoding="utf-8"))
     messages = build_messages(thread, os.environ["OWNER"])
@@ -397,7 +400,7 @@ def cmd_reply(thread_path, out_path):
         sys.exit(str(e))
     system = (PROMPTS / "discussion.md").read_text(encoding="utf-8")
     text, model = chat(system, messages, providers)
-    Path(out_path).write_text(text + reply_footer(model), encoding="utf-8")
+    Path(out_path).write_text(text + signature(model), encoding="utf-8")
 
 
 def extract_path(body):
@@ -407,14 +410,20 @@ def extract_path(body):
     return m.group(1)
 
 
+def to_kst(iso):
+    return datetime.fromisoformat(iso.replace("Z", "+00:00")).astimezone(KST)
+
+
 def archive_text(existing, thread, owner):
     """Replace (or add) the discussion section, so closing twice stays idempotent."""
     head = existing.split(f"\n{ARCHIVE_HEADER}\n", 1)[0].rstrip("\n")
-    out = [head, "", ARCHIVE_HEADER, "", f"> 원본 Issue: {thread['url']}", ""]
+    out = [head, "", ARCHIVE_HEADER, "", f"> 원본 Issue: {thread['url']}"]
+    if thread.get("closedAt"):  # completion date, read by card.py for the streak and recent list
+        out += [">", f"> {DONE_PREFIX}{to_kst(thread['closedAt']):%Y-%m-%d}"]
+    out.append("")
     for login, c in thread_comments(thread, owner):
         who = "AI" if is_bot(login) else login
-        when = datetime.fromisoformat(c["createdAt"].replace("Z", "+00:00")).astimezone(KST)
-        out += [f"### {who} · {when:%Y-%m-%d %H:%M}", "", c["body"].strip(), ""]
+        out += [f"### {who} · {to_kst(c['createdAt']):%Y-%m-%d %H:%M}", "", c["body"].strip(), ""]
     return "\n".join(out)
 
 
