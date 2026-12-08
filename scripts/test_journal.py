@@ -122,6 +122,68 @@ def test_build_messages_and_copilot_prompt():
     assert "[AI]\ncounter" in prompt
 
 
+def test_schedule():
+    assert journal.load_schedule({}) == (list(journal.WEEKDAYS), 0)  # defaults: every day, no limit
+    assert journal.load_schedule({"topic_days": ["mon", "fri"], "max_open_topics": 3}) == (["mon", "fri"], 3)
+    for bad in ([], ["mon", "mon"], ["monday"], "mon", [1]):
+        assert raises(journal.load_schedule, {"topic_days": bad}), bad
+    for bad in (-1, 1.5, "3", True, None):
+        assert raises(journal.load_schedule, {"max_open_topics": bad}), bad
+    journal.load_schedule(json.loads((journal.ROOT / "config.json").read_text(encoding="utf-8")))
+
+    wed = journal.datetime(2026, 12, 9, 8, tzinfo=journal.KST)
+    weekdays = ["mon", "tue", "wed", "thu", "fri"]
+    assert journal.skip_reason(weekdays, 3, wed, False, 2) is None
+    assert "already exists" in journal.skip_reason(weekdays, 3, wed, True, 0)
+    assert "sat is not in topic_days" in journal.skip_reason(weekdays, 3, wed.replace(day=12), False, 0)
+    assert "3 topics are open" in journal.skip_reason(weekdays, 3, wed, False, 3)
+    assert journal.skip_reason(weekdays, 0, wed, False, 99) is None  # 0 = no limit
+    assert journal.skip_reason(weekdays, 3, wed, False, None) is None  # count unknown: don't block
+
+
+def test_parse_request():
+    form = ("### 분야\n\ndatabase\n\n### 난이도\n\n고급\n\n### 키워드\n\n  낙관적   락 \n")
+    assert journal.parse_request(form) == {"category": "database", "difficulty": "고급", "keyword": "낙관적 락"}
+    empty = "### 분야\r\n\r\n자동(순환)\r\n\r\n### 난이도\r\n\r\nconfig\r\n\r\n### 키워드\r\n\r\n_No response_\r\n"
+    assert journal.parse_request(empty) == {"category": "", "difficulty": "config", "keyword": ""}
+    assert journal.parse_request(None) == {"category": "", "difficulty": "", "keyword": ""}
+    # a multi-line value cannot break out of GITHUB_OUTPUT
+    assert "\n" not in journal.parse_request("### 키워드\n\na\nevil=1\n")["keyword"]
+
+
+def test_request_template_matches_config():
+    template = (journal.ROOT / ".github" / "ISSUE_TEMPLATE" / "topic-request.yml").read_text(encoding="utf-8")
+    block = template.split("label: 분야", 1)[1].split("default:", 1)[0]
+    options = [line.strip()[2:] for line in block.splitlines() if line.strip().startswith("- ")]
+    cfg = json.loads((journal.ROOT / "config.json").read_text(encoding="utf-8"))
+    assert options == [journal.AUTO_CATEGORY, *cfg["categories"]], "update topic-request.yml after changing categories"
+    assert all(f"label: {label}" in template for label in journal.REQUEST_FIELDS)
+
+
+def test_commands():
+    cmds = journal.load_commands()
+    assert set(cmds) >= {"hint", "deeper", "example", "interview"}
+    assert all(text.startswith("# ") for text in cmds.values())  # first line is the help text
+    assert journal.split_command("/hint 막혔어요", cmds) == ("hint", "막혔어요")
+    assert journal.split_command("  /deeper\n", cmds) == ("deeper", "")
+    assert journal.split_command("/api 설계는 이렇게", cmds) == (None, "/api 설계는 이렇게")  # unknown: plain text
+    assert journal.split_command("/hinting", cmds)[0] is None
+    assert journal.split_command("생각: /hint", cmds)[0] is None  # only at the start
+
+    thread = {**THREAD, "comments": THREAD["comments"] + [
+        {"author": {"login": "github-actions"}, "body": "q2", "createdAt": "2026-12-08T00:04:00Z"},
+        {"author": {"login": "me"}, "body": "/example", "createdAt": "2026-12-08T00:05:00Z"},
+    ]}
+    m = journal.build_messages(thread, "me", cmds)
+    assert m[-1] == {"role": "user", "content": "(추가 의견 없음)"}
+    system = journal.reply_system(thread, "me", cmds)
+    assert "## 이번 답글 지시 (/example)" in system and cmds["example"] in system
+    plain = journal.reply_system(THREAD, "me", cmds)
+    assert "이번 답글 지시" not in plain
+    help_line = journal.command_help()
+    assert "`/hint` 실마리 하나만" in help_line
+
+
 def test_signature_never_mentions():
     assert "`cloudflare/@cf/openai/gpt-oss-120b`" in journal.signature("cloudflare/@cf/openai/gpt-oss-120b")
 
@@ -284,6 +346,124 @@ def test_chat_single_mode():
         assert False, "must exit"
     except SystemExit as e:
         assert "a: skipped" in str(e)
+
+
+def test_wrap_up_rule():
+    assert journal.load_wrap_up({}) == (3, 4)  # default
+    assert journal.load_wrap_up({"wrap_up": {"min_comments": 5, "min_checks": 5}}) == (5, 5)
+    for bad in ({"min_comments": 0}, {"min_checks": 6}, {"min_checks": 0}, {"min_comments": "3"},
+                {"min_checks": True}, []):
+        assert raises(journal.load_wrap_up, {"wrap_up": bad}), bad
+    assert journal.load_wrap_up(json.loads((journal.ROOT / "config.json").read_text(encoding="utf-8"))) == (3, 4)
+
+
+def test_progress():
+    body, checked = journal.split_progress("반론입니다.\n\n질문?\n\n진행도: 주장=O 반례=X 조건=o 대안=X 입장=X\n")
+    assert body == "반론입니다.\n\n질문?" and checked == {"주장", "조건"}
+    assert journal.split_progress("**진행도:** 주장=X 반례=X 조건=X 대안=X 입장=X")[1] == set()  # bold is fine
+    assert journal.split_progress("반론\n진행도: 주장=O 반례=X") == ("반론", None)  # key missing: dropped, unknown
+    assert journal.split_progress("진행도 없는 답글\n") == ("진행도 없는 답글", None)
+
+    rule = (3, 4)
+    four = {"주장", "반례", "조건", "대안"}
+    block = journal.progress_block(four, 3, rule)
+    assert "**논증 진행 4/5** ☑ 주장·근거 ☑ 반례 대응 ☑ 조건·한계 ☑ 대안 비교 ☐ 입장 정리" in block
+    assert "<!-- progress: 11110 -->" in block and "`/end`" in block
+    assert "`/end`" not in journal.progress_block(four, 2, rule)  # too few of my comments
+    assert "`/end`" not in journal.progress_block({"주장", "반례", "조건"}, 9, rule)  # too few checks
+
+    thread = {**THREAD, "comments": [
+        {"author": {"login": "github-actions"}, "body": f"a{journal.progress_block({'입장'}, 1, rule)}"},
+        {"author": {"login": "github-actions"}, "body": f"b{journal.progress_block({'주장'}, 1, rule)}"},
+        {"author": {"login": "stranger"}, "body": "<!-- progress: 11111 -->"},  # strangers never count
+    ]}
+    assert journal.previous_progress(thread, "me") == {"입장", "주장"}
+
+
+def run_with_fake_chat(fn, thread, answers):
+    """Run cmd_reply/cmd_conclude on a thread with a scripted chat(); returns the output text or None."""
+    calls = iter(answers)
+    real, journal.chat = journal.chat, lambda *a, **k: (next(calls), "fake/m")
+    old_owner = journal.os.environ.get("OWNER")
+    journal.os.environ["OWNER"] = "me"
+    try:
+        with tempfile.TemporaryDirectory() as d:
+            src, out = Path(d) / "thread.json", Path(d) / "out.md"
+            src.write_text(json.dumps(thread), encoding="utf-8")
+            fn(str(src), str(out))
+            return out.read_text(encoding="utf-8") if out.exists() else None
+    finally:
+        journal.chat = real
+        if old_owner is None:
+            del journal.os.environ["OWNER"]
+        else:
+            journal.os.environ["OWNER"] = old_owner
+
+
+def comment(login, body):
+    return {"author": {"login": login}, "body": body, "createdAt": "2026-12-08T00:00:00Z"}
+
+
+def test_reply_progress_and_end():
+    assert journal.end_text("/end") == "" and journal.end_text(" /end  내 결론은 X\n") == "내 결론은 X"
+    assert journal.end_text("/endpoint 설계는") is None and journal.end_text("생각 /end") is None
+    assert journal.end_text(None) is None
+    assert "`/end` 결론을 정리하고" in journal.command_help()
+
+    rule_line = "반론\n진행도: 주장=O 반례=O 조건=O 대안=X 입장=X"
+    earlier = comment("github-actions", "q" + journal.progress_block({"대안"}, 2, (3, 4)))
+    thread = {**THREAD, "comments": [comment("me", "1"), earlier, comment("me", "2"), comment("me", "3")]}
+    out = run_with_fake_chat(journal.cmd_reply, thread, [rule_line])
+    assert out.startswith("반론\n\n**논증 진행 4/5**") and "진행도:" not in out  # 3 from AI + 대안 from before
+    assert "`/end`를 쓰면" in out and out.rstrip().endswith("<sub>— `fake/m`</sub>")
+    out = run_with_fake_chat(journal.cmd_reply, thread, ["형식을 어긴 답글"])
+    assert out.startswith("형식을 어긴 답글") and "논증 진행" not in out  # progress left out, reply still posted
+
+    ended = {**THREAD, "comments": [comment("me", "1"), comment("me", "/end")]}
+    assert run_with_fake_chat(journal.cmd_reply, ended, []) is None  # the conclude job handles /end
+    assert run_with_fake_chat(journal.cmd_conclude, thread, []) is None  # latest comment is not /end
+
+
+CONCLUSION = {"conclusion": "캐시는 정합성 요구가 약한 읽기에만 쓴다.", "reasons": ["읽기 비율이 높다"],
+              "conditions": ["쓰기가 잦으면 틀린다"], "changes": "", "supplement": ["캐시 스탬피드는?"]}
+
+
+def test_conclusion():
+    assert journal.parse_conclusion(json.dumps(CONCLUSION), "") == CONCLUSION
+    for bad in ({**CONCLUSION, "reasons": "x"}, {**CONCLUSION, "supplement": [""]}, {**CONCLUSION, "changes": None},
+                {**CONCLUSION, "conclusion": " "}):
+        assert raises(journal.parse_conclusion, json.dumps(bad), ""), bad
+    assert journal.parse_conclusion(json.dumps({**CONCLUSION, "conclusion": ""}), "내 결론")  # mine fills it
+
+    ai = journal.render_conclusion(CONCLUSION, "", "fake/m")
+    assert ai.startswith("## 결론\n\n캐시는 정합성 요구가 약한 읽기에만 쓴다.\n\n**근거**\n\n- 읽기 비율이 높다")
+    assert "**처음과 달라진 점**\n\n토론에서 다루지 않음" in ai and "AI가 토론에서 정리" in ai
+    assert ai.rstrip().endswith(journal.CONCLUSION_MARK)
+    mine = journal.render_conclusion({**CONCLUSION, "conclusion": "무시됨", "reasons": []}, "나는 *쓰기 비율*로 정한다", "m")
+    assert mine.startswith("## 결론\n\n나는 *쓰기 비율*로 정한다\n") and "무시됨" not in mine  # verbatim
+    assert "**근거**\n\n- 토론에서 다루지 않음" in mine and "직접 작성" in mine
+
+    thread = {**THREAD, "comments": [comment("me", "1"), comment("github-actions", "q"), comment("me", "/end 내 결론")]}
+    out = run_with_fake_chat(journal.cmd_conclude, thread, ["설명만 하고 JSON 없음", json.dumps(CONCLUSION)])
+    assert out.startswith("## 결론\n\n내 결론\n")  # one retry after a broken answer
+    try:
+        run_with_fake_chat(journal.cmd_conclude, thread, ["x", "y"])
+        assert False, "must exit"
+    except SystemExit as e:
+        assert "left open" in str(e)
+
+
+def test_archive_with_conclusion():
+    concl = journal.render_conclusion(CONCLUSION, "", "m")
+    thread = {**THREAD, "closedAt": "2026-12-08T10:00:00Z", "comments": THREAD["comments"] + [
+        comment("me", "/end"), comment("github-actions", concl)]}
+    once = journal.archive_text("# Topic\n", thread, "me")
+    assert once.index("# Topic") < once.index("## 결론\n") < once.index("## 토론 기록\n")
+    archive = once.split("## 토론 기록\n")[1]
+    assert "/end" not in archive and journal.CONCLUSION_MARK not in archive  # neither repeated nor counted
+    assert archive.count("### me ·") == 2
+    assert journal.archive_text(once, thread, "me") == once  # idempotent with a conclusion
+    assert journal.archive_text(once, THREAD, "me") == journal.archive_text("# Topic\n", THREAD, "me")
 
 
 if __name__ == "__main__":

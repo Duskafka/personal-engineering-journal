@@ -1,0 +1,46 @@
+name: Setup
+
+# 템플릿(Use this template)으로 만든 저장소에서 처음 한 번 실행한다.
+# 원래 주인의 주제 기록을 지우고, README 링크와 카드·색인·웹 페이지를 새 저장소에 맞게 다시 만든다.
+# config.json, prompts/, Workflow는 건드리지 않는다.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: '기존 주제 기록(topics/)을 모두 지웁니다. 계속하려면 reset 입력'
+        required: true
+
+permissions:
+  contents: write # 정리 결과 커밋
+
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: journal-commit
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Reset records for this repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CONFIRM: ${{ inputs.confirm }}
+        run: |
+          if [ "$CONFIRM" != reset ]; then
+            echo "::error::confirm에 reset을 입력해야 실행됩니다."
+            exit 1
+          fi
+          # 템플릿으로 만든 복사본에서만 실행: 원본 저장소의 기록은 절대 지우지 않는다
+          TEMPLATE=$(gh api "repos/$GITHUB_REPOSITORY" --jq '.template_repository.full_name // empty')
+          if [ -z "$TEMPLATE" ]; then
+            echo "::error::이 저장소는 템플릿으로 만든 복사본이 아니라서 기록을 지우지 않습니다."
+            exit 1
+          fi
+          echo "Template: $TEMPLATE -> $GITHUB_REPOSITORY"
+          python3 scripts/setup.py "$TEMPLATE" "$GITHUB_REPOSITORY"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A topics stats BADGES.md README.md docs
+          git diff --cached --quiet || { git commit -m "setup: start a fresh journal"; git push; }

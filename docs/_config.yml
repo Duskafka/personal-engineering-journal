@@ -1,0 +1,6 @@
+# GitHub Pages 설정. Settings → Pages → Deploy from a branch → main / /docs 로 켭니다.
+# index.md는 scripts/card.py가 자동 생성합니다. 주제 글은 Liquid 문법 충돌을 피하려고 GitHub 파일 링크로만 연결합니다.
+title: Engineering Journal
+description: 매일 하나의 기술 질문을 고민하고 기록합니다
+lang: ko
+theme: minima

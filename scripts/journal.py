@@ -7,8 +7,10 @@ by `gh` in the workflows. Providers are tried in the order of config.json
 hands over to the next; in "single" mode only the first one is used.
 
 Usage:
-  journal.py topic                         # env: EVENT_NAME, CATEGORY, KEYWORD, DIFFICULTY
+  journal.py topic                         # env: EVENT_NAME, CATEGORY, KEYWORD, DIFFICULTY, OPEN_TOPICS
+  journal.py request <body.md>             # topic request Issue form -> category, keyword, difficulty outputs
   journal.py reply <thread.json> <out.md>  # env: OWNER
+  journal.py conclude <thread.json> <out.md>  # env: OWNER; writes nothing unless the latest comment is /end
   journal.py archive <thread.json>         # env: OWNER
 
 <thread.json> is the output of `gh issue view N --json title,body,comments,url`.
@@ -46,7 +48,18 @@ DIFFICULTIES = ("초급", "중급", "고급")
 CATEGORY_NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")  # safe as a GitHub label and a shell argument
 MAX_LABELS = 3
 MARKER = re.compile(r"<!-- file: (topics/\d{4}/\d{2}/[A-Za-z0-9_-]+\.md) -->")
+WEEKDAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")  # datetime.weekday() order
+REQUEST_FIELDS = {"분야": "category", "난이도": "difficulty", "키워드": "keyword"}  # Issue form labels
+AUTO_CATEGORY = "자동(순환)"
+COMMAND = re.compile(r"/([a-z]+)(?=\s|$)")
 ARCHIVE_HEADER = "## 토론 기록"
+CONCLUSION_HEADER = "## 결론"
+CONCLUSION_MARK = "<!-- conclusion -->"
+END = "end"  # /end: handled in code (conclude job), not a prompts/commands file
+# argument checklist (Toulmin: claim+grounds, rebuttal, qualifier; plus alternatives and a settled position)
+CHECKS = (("주장", "주장·근거"), ("반례", "반례 대응"), ("조건", "조건·한계"), ("대안", "대안 비교"), ("입장", "입장 정리"))
+PROGRESS_LINE = re.compile(r"^[\s*_>-]*진행도[\s*_]*[:：](.*)$")
+PROGRESS_MARK = re.compile(r"<!-- progress: ([01]{5}) -->")
 DONE_PREFIX = "완료: "
 RECENT_LIMIT = 30
 
@@ -213,6 +226,42 @@ def pick_difficulty(cfg, override):
     return value
 
 
+def load_schedule(cfg):
+    """topic_days (default: every day) and max_open_topics (default 0 = no limit)."""
+    days = cfg.get("topic_days", list(WEEKDAYS))
+    if (not isinstance(days, list) or not days or not all(isinstance(d, str) for d in days)
+            or len(set(days)) != len(days) or not set(days) <= set(WEEKDAYS)):
+        raise ValueError(f"config.json: topic_days must be a non-empty list of {', '.join(WEEKDAYS)} without duplicates")
+    limit = cfg.get("max_open_topics", 0)
+    if type(limit) is not int or limit < 0:  # type() check: bool is an int subclass
+        raise ValueError("config.json: max_open_topics must be an integer >= 0 (0 = no limit)")
+    return days, limit
+
+
+def skip_reason(days, limit, now, exists_today, open_topics):
+    """Why a scheduled run should not create a topic, or None. open_topics is None when unknown."""
+    if exists_today:
+        return f"topic for {now:%Y-%m-%d} already exists"
+    day = WEEKDAYS[now.weekday()]
+    if day not in days:
+        return f"{day} is not in topic_days"
+    if limit and open_topics is not None and open_topics >= limit:
+        return f"{open_topics} topics are open (max_open_topics: {limit})"
+    return None
+
+
+def parse_request(body):
+    """Topic request Issue form body ("### 분야\\n\\ndatabase ...") -> category, difficulty, keyword."""
+    out = dict.fromkeys(REQUEST_FIELDS.values(), "")
+    parts = re.split(r"^### +(.+?)\s*$", (body or "").replace("\r\n", "\n"), flags=re.M)
+    for label, value in zip(parts[1::2], parts[2::2]):
+        key = REQUEST_FIELDS.get(label)
+        if key:
+            value = " ".join(value.split())  # one line, so it is safe in GITHUB_OUTPUT
+            out[key] = "" if value in ("_No response_", AUTO_CATEGORY) else value
+    return out
+
+
 def load_categories(cfg):
     cats = cfg.get("categories")
     if not isinstance(cats, list) or not cats:
@@ -233,15 +282,20 @@ def pick_labels(raw, primary, allowed):
     return labels[:MAX_LABELS]
 
 
-def parse_topic(text, primary, allowed):
-    """Parse and validate the model's JSON. Raises ValueError on anything off-spec."""
-    # No provider-specific JSON mode: take the outermost {...}, which also drops code fences and chatter.
+def json_object(text):
+    """No provider-specific JSON mode: take the outermost {...}, which also drops code fences and chatter."""
     start, end = text.find("{"), text.rfind("}")
     if start == -1 or end < start:
         raise ValueError("no JSON object in response")
-    t = json.loads(text[start:end + 1])
-    if not isinstance(t, dict):
+    obj = json.loads(text[start:end + 1])  # json.JSONDecodeError is a ValueError
+    if not isinstance(obj, dict):
         raise ValueError("not an object")
+    return obj
+
+
+def parse_topic(text, primary, allowed):
+    """Parse and validate the model's JSON. Raises ValueError on anything off-spec."""
+    t = json_object(text)
     for f in FIELDS:
         if f not in t:
             raise ValueError(f"missing field: {f}")
@@ -302,14 +356,24 @@ def signature(model):
     return f"\n\n<sub>— `{model}`</sub>\n"
 
 
+def command_help():
+    """'**댓글 명령어** ...' line from each command file's first line ("# 실마리 하나만"), then the /end line."""
+    cmds = load_commands()
+    items = " · ".join(f"`/{name}` {text.splitlines()[0].lstrip('# ').strip()}" for name, text in cmds.items())
+    line = f"**댓글 명령어** (댓글 맨 앞에 쓰면 그 답글만 바뀜): {items}\n\n" if cmds else ""
+    return line + f"**마무리**: `/{END}` 결론을 정리하고 Issue를 닫음. `/{END} 내 결론`처럼 쓰면 그 문장이 결론이 됨\n\n"
+
+
 def issue_body(md, rel_path, model):
     # The blank line before "---" matters: right under text it would turn that line into a heading.
     return (
         f"{strip_frontmatter(md).rstrip()}{signature(model)}\n---\n\n"
         "**진행 방법**\n"
         "1. 첫 댓글에 토론 전 나의 생각을 적는다.\n"
-        "2. 댓글을 달 때마다 AI가 반론과 후속 질문을 단다. 결론은 대신 내리지 않는다.\n"
-        "3. 마지막 댓글에 최종 생각과 처음과 달라진 점을 적고 Issue를 Close한다. 토론 전체가 기록 파일에 정리된다.\n\n"
+        "2. 댓글을 달 때마다 AI가 반론과 후속 질문, 논증 진행도를 단다. 토론 중에는 결론을 대신 내리지 않는다.\n"
+        "3. 충분히 깊어지면 AI가 마무리를 제안한다. 댓글 맨 앞에 `/end`를 쓰면 결론이 정리되고 Issue가 닫힌다. "
+        "직접 Close해도 토론 전체가 기록 파일에 정리된다.\n\n"
+        f"{command_help()}"
         f"<!-- file: {rel_path} -->\n"
     )
 
@@ -329,17 +393,21 @@ def cmd_topic():
     now = datetime.now(KST)
     day = now.strftime("%Y-%m-%d")
     month_dir = TOPICS / now.strftime("%Y/%m")
-    if os.environ.get("EVENT_NAME") == "schedule" and any(month_dir.glob(f"{day}-*.md")):
-        print(f"Topic for {day} already exists, skipping")
-        return
-
     cfg = load_config()
     try:
         cats = load_categories(cfg)
         providers, mode = load_providers(cfg)
         difficulty = pick_difficulty(cfg, os.environ.get("DIFFICULTY"))
+        days, limit = load_schedule(cfg)
     except ValueError as e:
         sys.exit(str(e))
+    if os.environ.get("EVENT_NAME") == "schedule":  # manual runs and Issue requests always create a topic
+        count = os.environ.get("OPEN_TOPICS", "").strip()
+        reason = skip_reason(days, limit, now, any(month_dir.glob(f"{day}-*.md")),
+                             int(count) if count.isdigit() else None)
+        if reason:
+            print(f"Skipping scheduled topic: {reason}")
+            return
     category = os.environ.get("CATEGORY", "").strip() or cats[now.toordinal() % len(cats)]
     if category not in cats:
         sys.exit(f"Unknown category {category!r}. Add it to config.json first. Valid: {', '.join(cats)}")
@@ -391,6 +459,11 @@ def cmd_topic():
     print(f"Wrote {rel}")
 
 
+def cmd_request(body_path):
+    """Values are checked later by cmd_topic, which fails the run (and the workflow reports it on the Issue)."""
+    set_output(**parse_request(Path(body_path).read_text(encoding="utf-8")))
+
+
 # ---------- discussion ----------
 
 def is_bot(login):
@@ -405,31 +478,187 @@ def thread_comments(thread, owner):
             yield login, c
 
 
-def build_messages(thread, owner):
+def load_commands():
+    """Comment commands: one prompts/commands/<name>.md per command. Adding a file adds a command."""
+    return {p.stem: p.read_text(encoding="utf-8").strip() for p in sorted((PROMPTS / "commands").glob("*.md"))}
+
+
+def split_command(body, known):
+    """'/hint 내 생각은...' -> ('hint', '내 생각은...'). Only known names count, so '/api 설계는...' stays text."""
+    text = body.strip()
+    m = COMMAND.match(text)
+    if m and m.group(1) in known:
+        return m.group(1), text[m.end():].strip()
+    return None, body
+
+
+def latest_mine(thread, owner):
+    mine = [c["body"] for login, c in thread_comments(thread, owner) if not is_bot(login)]
+    return mine[-1] if mine else None
+
+
+def end_text(body):
+    """'/end 내 결론' -> '내 결론', bare '/end' -> '', anything else (also '/endpoint ...') -> None."""
+    name, rest = split_command(body or "", {END})
+    return rest if name == END else None
+
+
+def load_wrap_up(cfg):
+    """wrap_up rule: suggest /end once I wrote min_comments comments and min_checks checklist items are met."""
+    w = cfg.get("wrap_up", {})
+    n, k = (w.get("min_comments", 3), w.get("min_checks", 4)) if isinstance(w, dict) else (None, None)
+    if type(n) is not int or n < 1 or type(k) is not int or not 1 <= k <= len(CHECKS):
+        raise ValueError(f"config.json: wrap_up needs min_comments >= 1 and min_checks 1-{len(CHECKS)}")
+    return n, k
+
+
+def split_progress(text):
+    """AI reply -> (reply without its '진행도:' line, met checklist keys). Keys are None if the line is off-format."""
+    lines = text.rstrip().splitlines()
+    idx = next((i for i in reversed(range(len(lines))) if PROGRESS_LINE.match(lines[i])), None)
+    if idx is None:
+        return text.rstrip(), None
+    body = "\n".join(lines[:idx] + lines[idx + 1:]).rstrip()
+    marks = {k: v.upper() for k, v in re.findall(r"(\w+)\s*=\s*([OoXx])", PROGRESS_LINE.match(lines[idx]).group(1))}
+    if any(k not in marks for k, _ in CHECKS):
+        return body, None
+    return body, {k for k, _ in CHECKS if marks[k] == "O"}
+
+
+def previous_progress(thread, owner):
+    """Items met in earlier replies: progress only goes up, so a weak model cannot flip them back."""
+    done = set()
+    for login, c in thread_comments(thread, owner):
+        if is_bot(login):
+            for m in PROGRESS_MARK.finditer(c["body"]):
+                done |= {k for (k, _), bit in zip(CHECKS, m.group(1)) if bit == "1"}
+    return done
+
+
+def progress_block(checked, my_comments, rule):
+    min_comments, min_checks = rule
+    items = " ".join(f"{'☑' if k in checked else '☐'} {label}" for k, label in CHECKS)
+    bits = "".join("1" if k in checked else "0" for k, _ in CHECKS)
+    out = f"\n\n**논증 진행 {len(checked)}/{len(CHECKS)}** {items}\n<!-- progress: {bits} -->"
+    if my_comments >= min_comments and len(checked) >= min_checks:
+        out += (f"\n\n> 충분히 깊어졌습니다. 댓글 맨 앞에 `/{END}`를 쓰면 결론을 정리하고 Issue를 닫습니다. "
+                f"`/{END}` 뒤에 내 결론을 쓰면 그 문장이 결론이 됩니다. 더 이어가도 됩니다.")
+    return out
+
+
+def build_messages(thread, owner, commands=()):
     topic = MARKER.sub("", thread["body"]).strip()
     turns = [("user", f"오늘의 주제:\n{thread['title']}\n\n{topic}")]
     for login, c in thread_comments(thread, owner):
         role = "assistant" if is_bot(login) else "user"
+        body = c["body"]
+        if role == "user":
+            body = split_command(body, {*commands, END})[1] or "(추가 의견 없음)"
         if turns[-1][0] == role:  # merge consecutive turns of the same role
-            turns[-1] = (role, f"{turns[-1][1]}\n\n{c['body']}")
+            turns[-1] = (role, f"{turns[-1][1]}\n\n{body}")
         else:
-            turns.append((role, c["body"]))
+            turns.append((role, body))
     return [{"role": r, "content": t} for r, t in turns]
+
+
+def reply_system(thread, owner, commands):
+    """Discussion prompt, plus the instruction of a command at the start of the latest owner comment."""
+    system = (PROMPTS / "discussion.md").read_text(encoding="utf-8")
+    name = split_command(latest_mine(thread, owner) or "", commands)[0]
+    if name:
+        system += (f"\n\n## 이번 답글 지시 (/{name})\n\n"
+                   "아래 지시는 위의 '형식'보다 우선한다. '하지 않는 것', '진행도', 한국어 규칙은 그대로 지킨다.\n\n"
+                   f"{commands[name]}\n")
+    return system
 
 
 def cmd_reply(thread_path, out_path):
     thread = json.loads(Path(thread_path).read_text(encoding="utf-8"))
-    messages = build_messages(thread, os.environ["OWNER"])
+    owner = os.environ["OWNER"]
+    if end_text(latest_mine(thread, owner)) is not None:
+        print(f"Latest comment is /{END}, the conclude job handles it")
+        return
+    commands = load_commands()
+    messages = build_messages(thread, owner, commands)
     if messages[-1]["role"] != "user":
         print("Last turn is already a reply, nothing to do")
+        return
+    try:
+        cfg = load_config()
+        providers, mode = load_providers(cfg)
+        rule = load_wrap_up(cfg)
+    except ValueError as e:
+        sys.exit(str(e))
+    text, model = chat(reply_system(thread, owner, commands), messages, providers, mode)
+    body, checked = split_progress(text)
+    if checked is not None:  # off-format progress line: leave progress out of this reply
+        mine = sum(1 for login, _ in thread_comments(thread, owner) if not is_bot(login))
+        body += progress_block(checked | previous_progress(thread, owner), mine, rule)
+    Path(out_path).write_text(body + signature(model), encoding="utf-8")
+
+
+CONCLUSION_LISTS = ("reasons", "conditions", "supplement")
+
+
+def parse_conclusion(text, mine):
+    """Validate the conclusion JSON. 'conclusion' may be empty only when I wrote it myself (mine)."""
+    c = json_object(text)
+    for f in ("conclusion", "changes"):
+        if not isinstance(c.get(f), str):
+            raise ValueError(f"{f} must be a string")
+    for f in CONCLUSION_LISTS:
+        v = c.get(f)
+        if not isinstance(v, list) or not all(isinstance(x, str) and x.strip() for x in v):
+            raise ValueError(f"{f} must be a list of non-empty strings")
+    if not mine and not c["conclusion"].strip():
+        raise ValueError("empty conclusion")
+    return c
+
+
+def render_conclusion(c, mine, model):
+    """Conclusion comment. My own sentence (after /end) is kept verbatim; the AI only organises the rest."""
+    def items(xs, empty):
+        return "\n".join(f"- {' '.join(x.split())}" for x in xs) or f"- {empty}"
+
+    return (
+        f"{CONCLUSION_HEADER}\n\n{(mine or c['conclusion']).strip()}\n\n"
+        f"**근거**\n\n{items(c['reasons'], '토론에서 다루지 않음')}\n\n"
+        f"**적용 조건과 한계**\n\n{items(c['conditions'], '토론에서 다루지 않음')}\n\n"
+        f"**처음과 달라진 점**\n\n{c['changes'].strip() or '토론에서 다루지 않음'}\n\n"
+        f"**AI 보충: 놓친 관점과 남은 질문**\n\n{items(c['supplement'], '없음')}\n\n"
+        f"<sub>결론 문장: {'직접 작성' if mine else 'AI가 토론에서 정리'}</sub>{signature(model)}{CONCLUSION_MARK}\n"
+    )
+
+
+def cmd_conclude(thread_path, out_path):
+    thread = json.loads(Path(thread_path).read_text(encoding="utf-8"))
+    owner = os.environ["OWNER"]
+    mine = end_text(latest_mine(thread, owner))
+    if mine is None:
+        print(f"Latest comment is not /{END}, nothing to do")
         return
     try:
         providers, mode = load_providers(load_config())
     except ValueError as e:
         sys.exit(str(e))
-    system = (PROMPTS / "discussion.md").read_text(encoding="utf-8")
-    text, model = chat(system, messages, providers, mode)
-    Path(out_path).write_text(text + signature(model), encoding="utf-8")
+    system = (PROMPTS / "conclusion.md").read_text(encoding="utf-8")
+    if mine:
+        system += ("\n\n## 사용자가 직접 쓴 결론\n\n"
+                   f"{mine}\n\n결론 문장은 사용자가 이미 썼다. conclusion 필드는 빈 문자열로 두고, "
+                   "나머지 필드는 이 결론과 토론을 바탕으로 정리한다.\n")
+    messages = build_messages(thread, owner, load_commands())
+    if messages[-1]["role"] != "user":  # a reply to an earlier comment landed after /end
+        messages.append({"role": "user", "content": "(토론을 마무리한다)"})
+    for attempt in range(2):  # one retry when the model breaks the JSON contract
+        text, model = chat(system, messages, providers, mode)
+        try:
+            c = parse_conclusion(text, mine)
+            break
+        except ValueError as e:
+            print(f"Invalid conclusion from {model}: {e}", file=sys.stderr)
+    else:
+        sys.exit("No valid conclusion returned; Issue left open")
+    Path(out_path).write_text(render_conclusion(c, mine, model), encoding="utf-8")
 
 
 def extract_path(body):
@@ -444,13 +673,21 @@ def to_kst(iso):
 
 
 def archive_text(existing, thread, owner):
-    """Replace (or add) the discussion section, so closing twice stays idempotent."""
-    head = existing.split(f"\n{ARCHIVE_HEADER}\n", 1)[0].rstrip("\n")
-    out = [head, "", ARCHIVE_HEADER, "", f"> 원본 Issue: {thread['url']}"]
+    """Replace (or add) the conclusion and discussion sections, so closing twice stays idempotent.
+    The latest /end conclusion comment becomes '## 결론' above the discussion and is not repeated in it."""
+    head = re.split(rf"\n(?:{CONCLUSION_HEADER}|{ARCHIVE_HEADER})\n", existing, maxsplit=1)[0].rstrip("\n")
+    comments = list(thread_comments(thread, owner))
+    conclusion = next((c for login, c in reversed(comments) if is_bot(login) and CONCLUSION_MARK in c["body"]), None)
+    out = [head, ""]
+    if conclusion:
+        out += [conclusion["body"].strip(), ""]
+    out += [ARCHIVE_HEADER, "", f"> 원본 Issue: {thread['url']}"]
     if thread.get("closedAt"):  # completion date, read by card.py for the streak and recent list
         out += [">", f"> {DONE_PREFIX}{to_kst(thread['closedAt']):%Y-%m-%d}"]
     out.append("")
-    for login, c in thread_comments(thread, owner):
+    for login, c in comments:
+        if c is conclusion or (not is_bot(login) and end_text(c["body"]) == ""):  # bare /end is not a turn
+            continue
         who = "AI" if is_bot(login) else login
         out += [f"### {who} · {to_kst(c['createdAt']):%Y-%m-%d %H:%M}", "", c["body"].strip(), ""]
     return "\n".join(out)
@@ -467,7 +704,8 @@ def cmd_archive(thread_path):
 
 
 if __name__ == "__main__":
-    cmds = {"topic": cmd_topic, "reply": cmd_reply, "archive": cmd_archive}
+    cmds = {"topic": cmd_topic, "request": cmd_request, "reply": cmd_reply, "conclude": cmd_conclude,
+            "archive": cmd_archive}
     if len(sys.argv) < 2 or sys.argv[1] not in cmds:
         sys.exit(__doc__)
     cmds[sys.argv[1]](*sys.argv[2:])

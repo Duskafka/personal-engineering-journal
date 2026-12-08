@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Render profile README cards, shields.io badge data and the BADGES.md gallery (stdlib only).
+"""Render profile cards, shields.io badge data, BADGES.md, the topic index and the Pages home (stdlib only).
 
-Reads completed topics (files under topics/ that have a "## 토론 기록" section) and writes:
+Reads every topic under topics/ (completed = has a "## 토론 기록" section) and writes:
 - stats/card-{theme}.svg            full card (numbers, categories, recent topics)
 - stats/card-compact-{theme}.svg    numbers and categories
 - stats/card-recent-{theme}.svg     recent topics only
-- stats/badge-*.json                shields.io endpoint data (total, streak, one per category)
+- stats/badge-*.json                shields.io endpoint data (total, streak, comments, turns, one per category)
 - BADGES.md                         gallery that renders every option with a copyable snippet
+- topics/README.md                  topic index, shown by GitHub when browsing topics/
+- docs/index.md                     GitHub Pages home (index with links to the files on GitHub)
 
 Usage: card.py
 """
@@ -20,10 +22,14 @@ from datetime import date, datetime, timedelta
 from urllib.parse import quote
 from xml.sax.saxutils import escape
 
-from journal import ARCHIVE_HEADER, DONE_PREFIX, KST, ROOT, TOPICS, load_categories, load_config
+from journal import ARCHIVE_HEADER, CONCLUSION_HEADER, DONE_PREFIX, KST, ROOT, TOPICS, load_categories, load_config
 
 OUT = ROOT / "stats"
 GALLERY = ROOT / "BADGES.md"
+INDEX = TOPICS / "README.md"
+SITE_HOME = ROOT / "docs" / "index.md"
+GENERATED = "<!-- 자동 생성 파일: scripts/card.py가 만듭니다. 직접 수정하면 다음 실행 때 덮어씌워집니다. -->"
+RESERVED_BADGES =("total", "streak", "comments", "turns")  # a category with one of these names would overwrite its badge
 BRANCH = "main"
 PLACEHOLDER_REPO = "<owner>/<repo>"
 WIDTH = 495
@@ -53,6 +59,8 @@ KINDS = {
 }
 STYLES = ("flat", "flat-square", "for-the-badge", "plastic")
 DONE_LINE = re.compile(rf"^> {DONE_PREFIX}(\d{{4}}-\d{{2}}-\d{{2}})$", re.M)
+COMMENT_HEADING = re.compile(r"^### (.+?) · \d{4}-\d{2}-\d{2} \d{2}:\d{2}$", re.M)
+CONCLUSION_CHARS = 60  # index column
 
 
 # ---------- data ----------
@@ -66,12 +74,16 @@ def frontmatter(text):
     return fields
 
 
-def load_completed(topics_dir):
+def first_line(text):
+    """First non-empty line, without leading markdown marks: the one-line conclusion for the index."""
+    return next((x.strip().lstrip("#>-* ").strip() for x in text.splitlines() if x.strip()), "")
+
+
+def load_topics(topics_dir):
+    """Every topic file, open (done=None) or completed. comments = my comments in the archived discussion."""
     items = []
     for path in sorted(topics_dir.glob("*/*/*.md")):
         text = path.read_text(encoding="utf-8")
-        if f"\n{ARCHIVE_HEADER}\n" not in text:
-            continue  # not closed yet
         fm = frontmatter(text)
         try:
             day = date.fromisoformat(fm["date"])
@@ -80,14 +92,27 @@ def load_completed(topics_dir):
         except (KeyError, ValueError) as e:
             print(f"Skipping {path.name}: bad frontmatter ({e})")
             continue
-        done = DONE_LINE.search(text)
+        head, sep, archive = text.partition(f"\n{ARCHIVE_HEADER}\n")
+        done = None
+        if sep:
+            m = DONE_LINE.search(archive)
+            done = date.fromisoformat(m.group(1)) if m else day  # older archives have no completion line
         items.append({
             "date": day,
-            "done": date.fromisoformat(done.group(1)) if done else day,  # older archives have no completion line
+            "done": done,
             "title": title,
             "category": category,
+            "difficulty": fm.get("difficulty", "").strip(),
+            "path": path.relative_to(topics_dir).as_posix(),
+            # the archive holds only my comments and the bot's ("AI"), see journal.archive_text
+            "comments": sum(1 for who in COMMENT_HEADING.findall(archive) if who != "AI"),
+            "conclusion": first_line(head.partition(f"\n{CONCLUSION_HEADER}\n")[2]),
         })
     return items
+
+
+def load_completed(topics_dir):
+    return [t for t in load_topics(topics_dir) if t["done"]]
 
 
 def weekly_streak(done_dates, today):
@@ -103,11 +128,17 @@ def weekly_streak(done_dates, today):
     return streak
 
 
-def summarize(items, today):
+def summarize(topics, today):
+    """Stats over completed topics; open ones only count towards "open"."""
+    items = [t for t in topics if t.get("done")]
     counts = Counter(i["category"] for i in items)
+    comments = sum(i.get("comments", 0) for i in items)
     return {
         "total": len(items),
+        "open": len(topics) - len(items),
         "streak": weekly_streak([i["done"] for i in items], today),
+        "comments": comments,
+        "turns": round(comments / len(items), 1) if items else 0,
         "counts": counts,
         "categories": sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))[:TOP_CATEGORIES],
         "recent": sorted(items, key=lambda i: (i["done"], i["date"], i["title"]), reverse=True)[:RECENT],
@@ -154,12 +185,10 @@ def render_svg(s, theme, kind="full"):
     ]
     y = 38
     if kind != "recent":
-        parts += [
-            label(PAD, 84, s["total"], 30, c["accent"], "bold"),
-            label(PAD, 104, "고민 완료", 12, c["muted"]),
-            label(PAD + 150, 84, s["streak"], 30, c["accent"], "bold"),
-            label(PAD + 150, 104, "주 연속", 12, c["muted"]),
-        ]
+        numbers = [(s["total"], "고민 완료"), (s["streak"], "주 연속"), (s["comments"], "내 댓글"), (s["turns"], "평균 턴")]
+        for i, (value, name) in enumerate(numbers):
+            x = PAD + i * 112
+            parts += [label(x, 84, value, 30, c["accent"], "bold"), label(x, 104, name, 12, c["muted"])]
         y = 104
     y += 36
     if not s["total"]:
@@ -207,8 +236,12 @@ def badges(s, categories):
         return {"schemaVersion": 1, "label": label_, "message": message,
                 "color": THEMES["dark"]["accent"].lstrip("#"), "cacheSeconds": 3600}
     out = {"badge-total.json": one("고민 완료", str(s["total"])),
-           "badge-streak.json": one("주 연속", f"{s['streak']}주")}
+           "badge-streak.json": one("주 연속", f"{s['streak']}주"),
+           "badge-comments.json": one("내 댓글", str(s["comments"])),
+           "badge-turns.json": one("평균 토론 턴", str(s["turns"]))}
     for cat in categories:
+        if cat in RESERVED_BADGES:
+            raise ValueError(f"category {cat!r} clashes with badge-{cat}.json; rename it in config.json")
         out[f"badge-{cat}.json"] = one(cat, str(s["counts"].get(cat, 0)))
     return out
 
@@ -240,7 +273,7 @@ def gallery(repo, categories):
     home = f"https://github.com/{repo}"
     alt = "Engineering Journal"
     md = [
-        "<!-- 자동 생성 파일: scripts/card.py가 만듭니다. 직접 수정하면 다음 실행 때 덮어씌워집니다. -->",
+        GENERATED,
         "",
         "# 프로필 배지 갤러리",
         "",
@@ -265,16 +298,16 @@ def gallery(repo, categories):
             name = card_file(kind, theme)
             md += [f"### {theme}", "", note, "", f'<img src="stats/{name}" alt="{alt} {theme}">', "",
                    "```html", f'<a href="{home}"><img src="{raw_url(repo, name)}" alt="{alt}"></a>', "```", ""]
+    stats = [("badge-total.json", "고민 완료"), ("badge-streak.json", "주 연속"),
+             ("badge-comments.json", "내 댓글"), ("badge-turns.json", "평균 토론 턴")]
     md += ["## shields.io 배지", "",
            "작은 배지입니다. URL 끝의 `style=` 값만 바꾸면 모양이 바뀝니다.", "",
-           "| style | 고민 완료 | 주 연속 |", "|---|---|---|"]
+           "| style | " + " | ".join(name for _, name in stats) + " |", "|---" * (len(stats) + 1) + "|"]
     for style in STYLES:
-        md.append(f"| `{style}` | ![고민 완료]({shield_url(repo, 'badge-total.json', style)}) "
-                  f"| ![주 연속]({shield_url(repo, 'badge-streak.json', style)}) |")
-    md += ["", "```md",
-           f"[![고민 완료]({shield_url(repo, 'badge-total.json', 'flat')})]({home})",
-           f"[![주 연속]({shield_url(repo, 'badge-streak.json', 'flat')})]({home})",
-           "```", "", "### 분야별", "",
+        md.append(f"| `{style}` | " + " | ".join(f"![{name}]({shield_url(repo, f, style)})" for f, name in stats) + " |")
+    md += ["", "```md"]
+    md += [f"[![{name}]({shield_url(repo, f, 'flat')})]({home})" for f, name in stats]
+    md += ["```", "", "### 분야별", "",
            "`config.json`의 모든 분야에 배지가 있습니다. 아직 완료가 없는 분야는 0으로 보입니다.", ""]
     md.append(" ".join(f"![{c}]({shield_url(repo, f'badge-{c}.json', 'for-the-badge')})" for c in categories))
     md += ["", "```md"]
@@ -283,16 +316,73 @@ def gallery(repo, categories):
     return "\n".join(md)
 
 
+# ---------- topic index and Pages home ----------
+
+def cell(text):
+    """Safe inside a markdown table cell and link text."""
+    for ch, esc in (("\\", "\\\\"), ("|", "\\|"), ("[", "\\["), ("]", "\\]"), ("<", "&lt;")):
+        text = text.replace(ch, esc)
+    return text
+
+
+def render_index(topics, s, categories, link):
+    """Every topic grouped by primary category (config order, then categories no longer in config)."""
+    if not topics:
+        return "아직 주제가 없습니다.\n"
+    md = [f"완료 {s['total']} · 진행 중 {s['open']} · 주 연속 {s['streak']}주 · "
+          f"내 댓글 {s['comments']} · 평균 토론 턴 {s['turns']}", ""]
+    present = {t["category"] for t in topics}
+    for cat in [c for c in categories if c in present] + sorted(present - set(categories)):
+        rows = sorted((t for t in topics if t["category"] == cat), key=lambda t: (t["date"], t["path"]), reverse=True)
+        md += [f"## {cat} ({len(rows)})", "",
+               "| 날짜 | 주제 | 난이도 | 상태 | 내 댓글 | 결론 |", "|---|---|---|---|---|---|"]
+        for t in rows:
+            status, comments = (f"완료 {t['done']:%m-%d}", t["comments"]) if t["done"] else ("진행 중", "-")
+            c = t.get("conclusion", "")
+            c = c if len(c) <= CONCLUSION_CHARS else c[:CONCLUSION_CHARS - 1].rstrip() + "…"
+            md.append(f"| {t['date']} | [{cell(t['title'])}]({link(t['path'])}) | {t['difficulty'] or '-'} "
+                      f"| {status} | {comments} | {cell(c) or '-'} |")
+        md.append("")
+    return "\n".join(md)
+
+
+def open_issues_url(repo):
+    return f"https://github.com/{repo}/issues?q=is%3Aissue+label%3Atopic+is%3Aopen"
+
+
+def index_page(repo, body):
+    return "\n".join([GENERATED, "", "# 주제 색인", "",
+                      f"지금까지 받은 모든 주제입니다. 진행 중인 토론은 [열린 topic Issue]({open_issues_url(repo)})에서 이어집니다.",
+                      "", body])
+
+
+def site_home(repo, body):
+    """Pages home. {% raw %} keeps Jekyll's Liquid away from titles; topic pages themselves stay on GitHub."""
+    home = f"https://github.com/{repo}"
+    return "\n".join([
+        "---", "layout: default", "---", "", "{% raw %}", GENERATED, "",
+        f'<a href="{home}"><img src="{raw_url(repo, card_file("full", "light"))}" alt="Engineering Journal"></a>', "",
+        "매일 하나의 기술 질문을 고민하고, AI의 반론과 후속 질문으로 생각을 다듬은 기록입니다. 충분히 깊어지면 내 논증을 결론으로 정리합니다.", "",
+        f"[저장소]({home}) · [진행 중인 고민]({open_issues_url(repo)}) · [배지 갤러리]({home}/blob/{BRANCH}/BADGES.md)", "",
+        "# 주제 색인", "", body, "{% endraw %}", ""])
+
+
 def main():
     categories = load_categories(load_config())
-    s = summarize(load_completed(TOPICS), datetime.now(KST).date())
+    topics = load_topics(TOPICS)
+    s = summarize(topics, datetime.now(KST).date())
     OUT.mkdir(exist_ok=True)
     for kind in KINDS:
         for theme in THEMES:
             (OUT / card_file(kind, theme)).write_text(render_svg(s, theme, kind), encoding="utf-8")
     for name, data in badges(s, categories).items():
         (OUT / name).write_text(json.dumps(data, ensure_ascii=False) + "\n", encoding="utf-8")
-    GALLERY.write_text(gallery(repo_slug(), categories), encoding="utf-8")
+    repo = repo_slug()
+    GALLERY.write_text(gallery(repo, categories), encoding="utf-8")
+    INDEX.write_text(index_page(repo, render_index(topics, s, categories, lambda p: p)), encoding="utf-8")
+    SITE_HOME.parent.mkdir(exist_ok=True)
+    blob = f"https://github.com/{repo}/blob/{BRANCH}/topics/"
+    SITE_HOME.write_text(site_home(repo, render_index(topics, s, categories, lambda p: blob + p)), encoding="utf-8")
     print(f"Card: {s['total']} completed, {s['streak']} week streak")
 
 

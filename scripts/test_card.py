@@ -30,14 +30,20 @@ def test_weekly_streak():
     assert card.weekly_streak([date(2026, 12, 7), date(2026, 12, 13)], date(2026, 12, 13)) == 1
 
 
-def write_topic(root, name, title, category, day, archived=True, done=None):
+def write_topic(root, name, title, category, day, archived=True, done=None, comments=0, conclusion=""):
     path = root / day[:4] / day[5:7] / f"{day}-{name}.md"
     path.parent.mkdir(parents=True, exist_ok=True)
-    text = f'---\ndate: {day}\ntitle: "{title}"\ncategory: {category}\nlabels: [{category}]\n---\n\n# {title}\n'
+    text = (f'---\ndate: {day}\ntitle: "{title}"\ncategory: {category}\nlabels: [{category}]\n'
+            f'difficulty: 중급\n---\n\n# {title}\n')
+    if conclusion:  # as journal.archive_text writes it: above the discussion
+        text += f"\n## 결론\n\n{conclusion}\n\n**근거**\n\n- r\n"
     if archived:
         text += "\n## 토론 기록\n\n> 원본 Issue: https://github.com/o/r/issues/1\n"
         if done:
             text += f">\n> 완료: {done}\n"
+        text += "\n"
+        for i in range(comments):  # my comment, then the AI's reply (not counted)
+            text += f"### me · {day} 09:0{i}\n\n생각 {i}\n\n### AI · {day} 09:0{i}\n\n반론\n\n"
     path.write_text(text, encoding="utf-8")
 
 
@@ -58,6 +64,58 @@ def test_load_and_summarize():
     assert s["streak"] == 2  # weeks of 12-07 and 11-30
     assert s["categories"] == [("database", 1), ("network", 1)]  # ties sorted by name
     assert [i["title"] for i in s["recent"]] == ["A 질문", "B 질문"]  # newest completion first
+
+
+def test_load_topics_and_discussion_metrics():
+    with tempfile.TemporaryDirectory() as d:
+        root = Path(d)
+        write_topic(root, "a", "A 질문", "database", "2026-11-30", done="2026-12-01", comments=3)
+        write_topic(root, "b", "B 질문", "network", "2026-12-02", done="2026-12-03", comments=2,
+                    conclusion="> 정합성이 먼저다\n둘째 줄")
+        write_topic(root, "c", "C 질문", "database", "2026-12-04", archived=False)
+        topics = card.load_topics(root)
+        assert len(card.load_completed(root)) == 2
+    by_title = {t["title"]: t for t in topics}
+    assert by_title["B 질문"]["conclusion"] == "정합성이 먼저다" and by_title["A 질문"]["conclusion"] == ""
+    assert by_title["B 질문"]["comments"] == 2  # conclusion section does not change the count
+    assert by_title["C 질문"]["done"] is None and by_title["C 질문"]["comments"] == 0
+    assert by_title["A 질문"]["comments"] == 3  # AI headings not counted
+    assert by_title["A 질문"]["difficulty"] == "중급"
+    assert by_title["A 질문"]["path"] == "2026/11/2026-11-30-a.md"
+    s = card.summarize(topics, WED)
+    assert (s["total"], s["open"], s["comments"], s["turns"]) == (2, 1, 5, 2.5)
+    empty = card.summarize([], WED)
+    assert (empty["comments"], empty["turns"], empty["open"]) == (0, 0, 0)
+
+
+def test_index():
+    topics = [
+        {"date": date(2026, 12, 1), "done": date(2026, 12, 3), "title": "a | b [x]", "category": "network",
+         "difficulty": "초급", "path": "2026/12/a.md", "comments": 2},
+        {"date": date(2026, 12, 5), "done": None, "title": "열린 주제", "category": "database",
+         "difficulty": "중급", "path": "2026/12/b.md", "comments": 0},
+        {"date": date(2026, 11, 1), "done": date(2026, 11, 2), "title": "옛 분야", "category": "removed-cat",
+         "difficulty": "", "path": "2026/11/c.md", "comments": 1},
+    ]
+    s = card.summarize(topics, WED)
+    md = card.render_index(topics, s, ["database", "network"], lambda p: "L/" + p)
+    assert md.index("## database (1)") < md.index("## network (1)") < md.index("## removed-cat (1)")
+    assert "| 2026-12-05 | [열린 주제](L/2026/12/b.md) | 중급 | 진행 중 | - | - |" in md
+    assert "[a \\| b \\[x\\]](L/2026/12/a.md) | 초급 | 완료 12-03 | 2 | - |" in md
+    assert "[옛 분야](L/2026/11/c.md) | - | 완료 11-02 | 1 | - |" in md  # missing difficulty shown as -
+    assert md.startswith("완료 2 · 진행 중 1 · 주 연속 1주 · 내 댓글 3 · 평균 토론 턴 1.5")  # 12-03 = last week
+    assert card.render_index([], card.summarize([], WED), [], str) == "아직 주제가 없습니다.\n"
+    long = {**topics[0], "conclusion": "가" * 70 + "|"}
+    row = card.render_index([long, {**topics[2], "conclusion": "a | b"}], s, [], str)
+    assert "| 2 | " + "가" * 59 + "… |" in row and "| 1 | a \\| b |" in row  # cut to 60 chars, escaped
+
+    page = card.index_page("o/r", md)
+    assert "# 주제 색인" in page and "https://github.com/o/r/issues?q=" in page
+    home = card.site_home("o/r", card.render_index(topics, s, ["database"], lambda p: "https://github.com/o/r/blob/main/topics/" + p))
+    assert home.startswith("---\nlayout: default\n---\n")
+    assert home.index("{% raw %}") < home.index("# 주제 색인") < home.index("{% endraw %}")
+    assert "https://github.com/o/r/blob/main/topics/2026/12/b.md" in home
+    assert "https://raw.githubusercontent.com/o/r/main/stats/card-light.svg" in home
 
 
 def test_top_categories_and_recent_limits():
@@ -99,7 +157,10 @@ def test_render_svg():
     assert "분야" in compact and "두 번째" not in compact and "최근 고민" not in compact
     recent = card.render_svg(s, "dark", "recent")
     assert "두 번째" in recent and "분야" not in recent and "<rect x=\"185\"" not in recent
-    assert "완료 2개" in recent and "주 연속" not in recent
+    assert "완료 2개" in recent and "주 연속" not in recent and "내 댓글" not in recent
+    for kind in ("full", "compact"):
+        svg = card.render_svg(s, "light", kind)
+        assert "내 댓글" in svg and "평균 턴" in svg
 
 
 def test_card_file_names():
@@ -110,11 +171,18 @@ def test_card_file_names():
 def test_badges():
     s = card.summarize(ITEMS, WED)
     b = card.badges(s, ["database", "network", "testing"])
-    assert set(b) == {"badge-total.json", "badge-streak.json", "badge-database.json", "badge-network.json", "badge-testing.json"}
+    assert set(b) == {"badge-total.json", "badge-streak.json", "badge-comments.json", "badge-turns.json",
+                      "badge-database.json", "badge-network.json", "badge-testing.json"}
     assert all(v["schemaVersion"] == 1 and v["color"] == "20C997" for v in b.values())
     assert b["badge-total.json"]["message"] == "2"
     assert b["badge-streak.json"]["message"] == "1주"
+    assert b["badge-comments.json"]["message"] == "0" and b["badge-turns.json"]["message"] == "0.0"
     assert b["badge-testing.json"]["message"] == "0"  # no completions yet, still a stable URL
+    try:
+        card.badges(s, ["streak"])
+        assert False, "category named like a stats badge must fail"
+    except ValueError:
+        pass
 
 
 def test_gallery():
@@ -129,6 +197,7 @@ def test_gallery():
     for style in card.STYLES:
         assert f"endpoint?url={encoded}&style={style}" in md
     assert "badge-network.json" in md and md.count("```") % 2 == 0
+    assert "badge-comments.json" in md and "badge-turns.json" in md
     assert "<owner>/<repo>" in card.gallery(card.PLACEHOLDER_REPO, cats)
 
 

@@ -49,6 +49,62 @@ jobs:
             gh issue comment "$NUMBER" --body-file "$RUNNER_TEMP/reply.md"
           fi
 
+  # 소유자가 댓글 맨 앞에 /end를 쓰면 결론을 정리해 댓글로 달고 Issue를 닫은 뒤 기록까지 정리한다.
+  # GITHUB_TOKEN으로 닫으면 issues: closed 이벤트가 Workflow를 트리거하지 않으므로 archive를 여기서 직접 한다.
+  # startsWith는 '/endpoint ...'도 통과시키지만, journal.py conclude가 정확한 /end가 아니면 아무것도 쓰지 않는다.
+  conclude:
+    if: >-
+      github.event_name == 'issue_comment' &&
+      !github.event.issue.pull_request &&
+      github.event.issue.state == 'open' &&
+      github.event.comment.user.login == github.repository_owner &&
+      contains(github.event.issue.labels.*.name, 'topic') &&
+      startsWith(github.event.comment.body, '/end')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20 # Copilot CLI 한 번 실행에 최대 5분, JSON 재시도 1회
+    permissions:
+      contents: write
+      issues: write
+      copilot-requests: write
+    concurrency:
+      group: journal-commit
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Conclude, close and archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          OWNER: ${{ github.repository_owner }}
+          NUMBER: ${{ github.event.issue.number }}
+        run: |
+          gh issue view "$NUMBER" --json title,body,comments,url > "$RUNNER_TEMP/thread.json"
+          python3 scripts/journal.py conclude "$RUNNER_TEMP/thread.json" "$RUNNER_TEMP/conclusion.md"
+          [ -s "$RUNNER_TEMP/conclusion.md" ] || exit 0
+          gh issue comment "$NUMBER" --body-file "$RUNNER_TEMP/conclusion.md"
+          gh issue close "$NUMBER"
+          gh issue view "$NUMBER" --json title,body,comments,url,closedAt > "$RUNNER_TEMP/thread.json"
+          python3 scripts/journal.py archive "$RUNNER_TEMP/thread.json"
+          python3 scripts/card.py
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add topics/ stats/ BADGES.md docs/
+          git diff --cached --quiet || { git commit -m "archive: conclusion of #$NUMBER"; git push; }
+
+      - name: Report failure
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.issue.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh issue comment "$NUMBER" --body "마무리하지 못했습니다: $RUN_URL Issue가 열려 있으면 다시 \`/end\`를 쓰고, 이미 닫혔으면 Reopen 후 Close하면 기록이 정리됩니다."
+
   # topic Issue를 Close하면 토론 전체를 주제 파일에 덧붙이고, 프로필 카드(stats/)를 갱신해 커밋한다.
   archive:
     if: >-
@@ -76,5 +132,5 @@ jobs:
           python3 scripts/card.py
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add topics/ stats/ BADGES.md
+          git add topics/ stats/ BADGES.md docs/
           git diff --cached --quiet || { git commit -m "archive: discussion of #$NUMBER"; git push; }

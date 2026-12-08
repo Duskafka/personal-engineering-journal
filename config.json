@@ -11,6 +11,9 @@
     "engineering-culture"
   ],
   "difficulty": "중급",
+  "topic_days": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"],
+  "max_open_topics": 3,
+  "wrap_up": {"min_comments": 3, "min_checks": 4},
   "provider_order": ["copilot", "gemini", "groq", "cloudflare"],
   "provider_mode": "fallback",
   "providers": [

@@ -2,26 +2,35 @@
 
 개발자로서 마주하는 기술적 질문을 매일 하나씩 고민하고, 그 사고 과정을 공개적으로 기록하는 저장소입니다.
 
-매일 아침 AI가 정답이 하나로 정해지지 않는 기술 질문을 GitHub Issue로 던집니다. 저는 Issue 댓글로 생각을 쓰고, AI는 결론 대신 반론과 후속 질문만 돌려줍니다. Issue를 닫으면 토론 전체가 `topics/` 아래 Markdown 파일로 정리되어 커밋됩니다.
+매일 아침 AI가 정답이 하나로 정해지지 않는 기술 질문을 GitHub Issue로 던집니다. 저는 Issue 댓글로 생각을 쓰고, AI는 결론 대신 반론과 후속 질문, 논증 진행도를 돌려줍니다. 충분히 깊어지면 `/end`로 결론을 정리하고, 토론 전체가 `topics/` 아래 Markdown 파일로 정리되어 커밋됩니다.
 
 - 진행 중인 고민: [`topic` 라벨이 붙은 열린 Issue](../../issues?q=is%3Aissue+label%3Atopic+is%3Aopen)
 - 분야별 보기: [Labels](../../labels)에서 `database`, `distributed-systems` 같은 분야 라벨을 고르면 해당 분야의 고민만 모아 볼 수 있습니다.
-- 정리된 기록: [`topics/`](topics/)
+- 정리된 기록: [주제 색인](topics/README.md) (분야별 전체 목록)
+- 웹 페이지: https://duskafka.github.io/personal-engineering-journal/
 
 ## 동작 방식
 
 ```text
-매일 08:00 KST (또는 수동 실행)
+매일 08:00 KST (또는 수동 실행, 또는 내가 연 "주제 요청" Issue)
   └─ daily-topic.yml
+       ├─ 예약 실행만: 요일(topic_days)·열린 주제 수(max_open_topics) 확인, 해당하면 건너뜀
        ├─ AI로 주제 생성 (config.json 분야 순환, 최근 주제와 중복 회피)
        ├─ topics/YYYY/MM/YYYY-MM-DD-slug.md 커밋
-       └─ Issue 생성: topic 라벨 + AI가 config 목록에서 고른 분야 라벨 1~3개
+       └─ Issue 생성 (요청 Issue면 그 Issue를 주제로 변경)
+          topic 라벨 + AI가 config 목록에서 고른 분야 라벨 1~3개
 
 내가 Issue에 댓글 작성
   └─ discussion.yml (reply)
-       └─ AI가 반론·후속 질문으로 답글 (결론은 내지 않음)
+       └─ AI가 반론·후속 질문으로 답글 (결론은 내지 않음) + 논증 진행도 한 줄
+          댓글 맨 앞 /hint, /deeper, /example, /interview로 답글 방식 변경
+          기준(wrap_up)을 채우면 /end로 마무리하라고 제안
 
-내가 Issue Close
+내가 댓글 맨 앞에 /end (또는 /end 내 결론)
+  └─ discussion.yml (conclude)
+       └─ 결론 정리 댓글 → Issue Close → 주제 파일에 "결론"과 "토론 기록" 섹션 커밋
+
+내가 Issue를 직접 Close
   └─ discussion.yml (archive)
        └─ 토론 전체를 주제 파일의 "토론 기록" 섹션으로 커밋
 
@@ -83,20 +92,70 @@ git push -u origin main
 
 1. **Issue 확인.** 아침에 새 Issue 알림이 옵니다.
 2. **토론 전 생각 쓰기.** 첫 댓글에 찾아보기 전 지금 아는 것만으로 내 생각을 씁니다.
-3. **반론에 답하기.** AI가 반례와 후속 질문으로 답합니다. 반박하거나, 조사한 내용과 참고 자료를 댓글로 이어 씁니다.
-4. **최종 생각 쓰고 Close.** 마지막 댓글에 다음을 쓰고 Issue를 닫습니다.
-   - 최종 생각
-   - 처음 생각과 달라진 점
-   - 아직 해결하지 못한 질문
-5. **기록 확인.** 몇십 초 뒤 해당 주제 파일에 `## 토론 기록` 섹션이 커밋됩니다.
+3. **반론에 답하기.** AI가 반례와 후속 질문으로 답합니다. 반박하거나, 조사한 내용과 참고 자료를 댓글로 이어 씁니다. 답글 끝의 **논증 진행** 줄에서 아직 빈 항목(☐)을 보고 다음 댓글 방향을 잡습니다.
+4. **`/end`로 마무리.** 기준을 채우면 AI가 "충분히 깊어졌습니다"라고 마무리를 제안합니다. 댓글 맨 앞에 `/end`를 쓰면 결론이 정리되고 Issue가 닫힙니다. 기준을 채우기 전이라도 언제든 `/end`로 끝낼 수 있습니다.
+5. **기록 확인.** 1~2분 뒤 해당 주제 파일에 `## 결론`과 `## 토론 기록` 섹션이 커밋됩니다.
 
-하루에 끝내지 않아도 됩니다. Issue를 열어 둔 채 며칠에 걸쳐 이어가도 됩니다. 다시 열었다가 닫으면 기록이 최신 내용으로 다시 정리됩니다.
+하루에 끝내지 않아도 됩니다. Issue를 열어 둔 채 며칠에 걸쳐 이어가도 됩니다. `/end` 없이 Issue를 직접 Close해도 토론 기록은 정리됩니다(결론 섹션만 없음). 다시 열었다가 닫으면 기록이 최신 내용으로 다시 정리됩니다.
+
+**논증 진행도.** AI는 매 답글 끝에 지금까지 내 댓글이 아래 5가지를 채웠는지 표시합니다. 논증 이론(Toulmin 모델: 주장·근거·반박·한정)에 대안 비교와 입장 정리를 더한 기준입니다. 한 번 채운 항목은 다시 비지 않습니다.
+
+```text
+**논증 진행 3/5** ☑ 주장·근거 ☑ 반례 대응 ☑ 조건·한계 ☐ 대안 비교 ☐ 입장 정리
+```
+
+| 항목 | 채워지는 때 |
+|---|---|
+| 주장·근거 | 내 입장과 근거를 하나 이상 밝혔다 |
+| 반례 대응 | AI의 반론이나 반례에 직접 대응했다 (받아들이거나 반박하거나) |
+| 조건·한계 | 내 입장이 맞는 조건과 틀리는 조건을 말했다 |
+| 대안 비교 | 두 가지 이상 선택지를 트레이드오프로 비교했다 |
+| 입장 정리 | 최종 입장을 정리했거나 처음과 달라진 점을 밝혔다 |
+
+마무리 제안 기준은 **내 댓글 3개 이상 + 5개 중 4개 이상**이고, `config.json`의 `wrap_up`에서 바꿉니다. 횟수만 세면 얕은 댓글도 통과하고, AI 판단만 쓰면 한 번의 오판에 좌우되므로 둘을 함께 씁니다. 판정은 AI가 하므로 참고용입니다. AI가 형식을 지키지 않은 답글에는 진행도 줄이 빠집니다.
+
+**`/end`와 결론.** 결론은 Issue 댓글로 달리고, 주제 파일의 `## 결론` 섹션과 [주제 색인](topics/README.md)의 `결론` 칸에 남습니다.
+
+| 쓰는 법 | 결론 문장 | 나머지 |
+|---|---|---|
+| `/end` | AI가 내 댓글에서 내 최종 입장을 1~2문장으로 정리 | 근거, 적용 조건과 한계, 처음과 달라진 점 (모두 내 댓글에서만), AI 보충: 놓친 관점과 남은 질문 |
+| `/end 나는 X라고 본다` | 내가 쓴 문장을 그대로 사용 | 위와 같음 |
+
+- 토론 중 답글은 결론을 주지 않습니다. AI 의견은 결론의 "AI 보충"에만 들어갑니다.
+- 내 댓글에서 다루지 않은 항목은 "토론에서 다루지 않음"으로 남습니다.
+- 결론이 마음에 들지 않으면 Issue를 Reopen하고 댓글을 더 단 뒤 다시 `/end`를 씁니다. 가장 최근 결론으로 기록이 다시 정리됩니다.
+
+**댓글 명령어.** 댓글 맨 앞에 명령어를 쓰면 그 댓글에 대한 AI 답글만 방식이 바뀝니다. 명령어 뒤에 내 생각을 이어 써도 되고, 명령어만 써도 됩니다. 어느 명령어도 결론은 주지 않습니다. 마무리 명령어 `/end`는 위에서 설명했습니다.
+
+| 명령어 | AI 답글 | 예시 |
+|---|---|---|
+| `/hint` | 반론 없이 생각을 이어갈 실마리 하나만 | `/hint 어디서부터 따져야 할지 모르겠어요` |
+| `/deeper` | 지금 논점을 규모·장애·비용·운영 중 한 축으로 한 단계 더 깊게 | `/deeper 캐시를 앞에 두면 해결될 것 같습니다` |
+| `/example` | 내 주장을 시험할 구체적인 상황을 수치와 함께 제시 | `/example` |
+| `/interview` | 면접관처럼 짧은 꼬리 질문 하나 | `/interview 저는 비정규화를 택하겠습니다` |
+
+- 명령어는 `prompts/commands/<이름>.md` 파일입니다. 파일을 추가하면 새 명령어가 생깁니다. 이름은 영어 소문자만 씁니다. 파일 첫 줄(`# ...`)은 Issue 본문의 명령어 안내에 표시됩니다.
+- 목록에 없는 `/단어`는 명령어가 아니라 일반 댓글로 처리됩니다. `end`는 마무리 명령어라 파일 이름으로 쓰지 않습니다.
 
 > AI는 **저장소 소유자의 댓글에만** 답합니다. 다른 사람이 댓글을 달아도 실행되지 않고, 기록에도 포함되지 않습니다.
 >
 > 댓글은 공개되고 AI provider로 전송됩니다. 무료 등급은 입력을 서비스 개선에 쓸 수 있습니다. 회사 내부 정보나 개인정보는 쓰지 않습니다.
 
 ### 3. 원하는 주제 바로 받기
+
+두 가지 방법이 있습니다. 둘 다 요일 설정이나 밀린 주제 제한과 상관없이 바로 주제를 만듭니다.
+
+**Issue로 요청하기** (모바일 GitHub 앱에서도 가능)
+
+1. `Issues → New issue → 주제 요청`을 고릅니다.
+2. 분야, 난이도, 키워드를 고르거나 비워 두고 Issue를 만듭니다.
+3. 1~2분 뒤 **그 Issue의 제목과 본문이 생성된 주제로 바뀌고** `topic`·분야 라벨이 붙습니다. 바로 댓글로 토론을 시작합니다.
+
+- 저장소 소유자가 연 `request` 라벨 Issue만 처리합니다. 다른 사람이 템플릿으로 Issue를 열어도 아무 일도 일어나지 않습니다.
+- 실패하면 봇이 그 Issue에 실행 로그 링크를 댓글로 남깁니다.
+- `request` 라벨은 Daily Topic이 실행될 때 자동으로 만들어집니다. 이 기능을 추가한 뒤 아직 한 번도 실행되지 않았다면 Run workflow로 한 번 실행하거나 다음 날 예약 실행을 기다립니다.
+
+**수동 실행하기**
 
 `Actions → Daily Topic → Run workflow`에서 입력값을 채워 실행합니다. 모두 비워 두거나 기본값으로 둬도 됩니다.
 
@@ -106,20 +165,28 @@ git push -u origin main
 | `keyword` | 함께 고려할 자유 키워드. 목록에 없는 주제는 여기에 씁니다 | `낙관적 락` |
 | `difficulty` | 이번 주제의 난이도. `config`는 `config.json`의 `difficulty`를 씁니다. [난이도 기준](#난이도-기준) 참고 | `고급` |
 
-수동 실행은 같은 날 이미 주제가 있어도 새 주제를 만듭니다. 예약 실행은 그날 주제가 있으면 건너뜁니다.
+수동 실행과 Issue 요청은 같은 날 이미 주제가 있어도 새 주제를 만듭니다. 예약 실행은 다음 중 하나라도 해당하면 주제를 만들지 않고 카드만 갱신합니다. 이유는 Actions 실행 로그의 `Skipping scheduled topic:` 줄에 나옵니다.
+
+- 그날 주제가 이미 있음
+- 오늘이 `topic_days`에 없음
+- 열린 topic Issue가 `max_open_topics`개 이상
 
 ### 4. 설정 바꾸기
 
 | 바꿀 것 | 위치 | 방법 |
 |---|---|---|
-| 관심 분야 | `config.json` → `categories` | 영어 소문자 kebab-case로 추가·삭제. 예: `message-queue`. 이 이름이 그대로 Issue 라벨이 되고, 처음 쓰일 때 라벨이 자동 생성됩니다 |
+| 관심 분야 | `config.json` → `categories` | 영어 소문자 kebab-case로 추가·삭제. 예: `message-queue`. 이 이름이 그대로 Issue 라벨이 되고, 처음 쓰일 때 라벨이 자동 생성됩니다. **`.github/ISSUE_TEMPLATE/topic-request.yml`의 분야 목록도 같이 바꿉니다** (`scripts/test_journal.py`가 둘이 다르면 알려 줌) |
+| 주제 받는 요일 | `config.json` → `topic_days` | `mon` `tue` `wed` `thu` `fri` `sat` `sun` 중 고름. 예: 평일만 `["mon", "tue", "wed", "thu", "fri"]`. 지우면 매일 |
+| 밀린 주제 제한 | `config.json` → `max_open_topics` | 열린 topic Issue가 이 수 이상이면 예약 실행이 새 주제를 만들지 않음. 기본 `3`, `0`이면 제한 없음 |
+| 마무리 제안 기준 | `config.json` → `wrap_up` | `min_comments`(내 댓글 수, 기본 `3`, 1 이상)와 `min_checks`(논증 진행 항목 수, 기본 `4`, 1~5)를 모두 채우면 AI가 `/end`를 제안. `/end` 자체는 언제든 쓸 수 있음 |
 | 난이도 | `config.json` → `difficulty` | `초급` / `중급` / `고급` 중 하나. 예약 실행의 기본값입니다. 아래 [난이도 기준](#난이도-기준) 참고 |
 | AI 순서 | `config.json` → `provider_order` | 쓸 provider 이름을 우선순위대로 나열. 아래 "AI provider" 참고 |
 | AI 실패 시 동작 | `config.json` → `provider_mode` | `fallback`(다음 provider로) / `single`(그대로 실패) |
 | AI 모델 | `config.json` → `providers` | 각 항목의 `model` |
 | 실행 시각 | `.github/workflows/daily-topic.yml` → `cron` | UTC 기준이라 KST에서 9시간을 뺍니다. 예: 07:00 KST는 `0 22 * * *` |
 | 질문 스타일 | `prompts/topic-generator.md` | 프롬프트만 고치면 됩니다 |
-| 토론 스타일 | `prompts/discussion.md` | 프롬프트만 고치면 됩니다 |
+| 토론 스타일 | `prompts/discussion.md` | 프롬프트만 고치면 됩니다. 맨 끝 `## 진행도` 섹션의 줄 형식은 코드가 읽으므로 바꾸지 않습니다 |
+| 결론 정리 방식 | `prompts/conclusion.md` | JSON 필드 이름은 코드가 읽으므로 바꾸지 않습니다 |
 
 분야를 목록에서 빼도 기존 라벨과 과거 Issue의 라벨은 남습니다. 필요하면 `Issues → Labels`에서 직접 지웁니다.
 
@@ -218,14 +285,14 @@ Close해서 기록까지 정리된 주제를 모아 카드와 배지로 만듭�
 
 | 종류 | 내용 | 파일 |
 |---|---|---|
-| 전체 카드 | 숫자 + 분야 + 최근 고민 | `stats/card-<테마>.svg` |
-| 컴팩트 카드 | 숫자 + 분야 | `stats/card-compact-<테마>.svg` |
+| 전체 카드 | 숫자 4개(고민 완료·주 연속·내 댓글·평균 턴) + 분야 + 최근 고민 | `stats/card-<테마>.svg` |
+| 컴팩트 카드 | 숫자 4개 + 분야 | `stats/card-compact-<테마>.svg` |
 | 최근 고민 카드 | 최근 고민 목록 | `stats/card-recent-<테마>.svg` |
-| shields.io 배지 | 고민 완료, 주 연속, 분야별 개수 | `stats/badge-*.json` |
+| shields.io 배지 | 고민 완료, 주 연속, 내 댓글, 평균 토론 턴, 분야별 개수 | `stats/badge-*.json` |
 
 - 카드 테마: `dark`, `light`, `dimmed`(GitHub Dark Dimmed 톤), `nord`, `mono`(흑백). `<picture>`로 dark/light를 묶으면 보는 사람의 GitHub 테마에 맞춰 바뀝니다.
 - 배지 스타일: `flat`, `flat-square`, `for-the-badge`, `plastic`. URL의 `style=` 값만 바꾸면 됩니다.
-- 분야별 배지는 `config.json`의 모든 분야에 만들어집니다. 완료가 없는 분야는 0으로 보입니다.
+- 분야별 배지는 `config.json`의 모든 분야에 만들어집니다. 완료가 없는 분야는 0으로 보입니다. 분야 이름으로 `total`, `streak`, `comments`, `turns`는 쓸 수 없습니다 (같은 이름의 배지 파일과 겹침).
 
 #### 숫자의 뜻
 
@@ -236,17 +303,20 @@ Close해서 기록까지 정리된 주제를 모아 카드와 배지로 만듭�
 | 주 연속 | 완료일이 있는 주(월~일)가 끊기지 않고 이어진 수. 이번 주에 아직 완료가 없어도 주가 끝날 때까지는 지난주까지의 기록을 유지합니다 |
 | 분야 | 주제의 첫 번째 분야(대표 라벨) 기준 개수. 카드에는 많은 순으로 상위 5개 |
 | 최근 고민 | 완료일이 최근인 주제 5개 (완료일 · 분야 · 제목) |
+| 내 댓글 | 완료한 주제의 토론 기록에 남은 내 댓글 수 합계. AI 답글과 열린 주제의 댓글은 세지 않습니다 |
+| 평균 턴 | 내 댓글 ÷ 고민 완료, 소수점 한 자리. 주제 하나를 평균 몇 번 주고받으며 고민했는지 |
 
 주 연속 예: 지난주와 그 전주에 하나씩 완료했다면, 이번 주 수요일에는 아직 완료가 없어도 `2`입니다. 이번 주가 완료 없이 끝나면 다음 주 월요일에 `0`이 됩니다.
 
 #### 갱신 시점
 
-`scripts/card.py`가 카드, 배지 데이터, `BADGES.md`를 한꺼번에 다시 만듭니다. 실행되는 때:
+`scripts/card.py`가 카드, 배지 데이터, `BADGES.md`, 주제 색인(`topics/README.md`), 웹 페이지 홈(`docs/index.md`)을 한꺼번에 다시 만듭니다. 실행되는 때:
 
-- 매일 주제를 만들 때 (완료가 없는 날에도 주 연속이 날짜에 맞게 바뀝니다)
+- 매일 예약 실행 (주제를 만들지 않고 건너뛴 날에도 주 연속이 날짜에 맞게 바뀝니다)
+- 수동 실행이나 Issue 요청으로 주제를 만들 때
 - `topic` Issue를 Close할 때
 
-`BADGES.md`와 `stats/`는 자동 생성 파일이라 직접 고치면 다음 실행 때 덮어씌워집니다. 테마나 레이아웃을 바꾸려면 `scripts/card.py`를 고칩니다.
+`BADGES.md`, `stats/`, `topics/README.md`, `docs/index.md`는 자동 생성 파일이라 직접 고치면 다음 실행 때 덮어씌워집니다. 테마나 레이아웃을 바꾸려면 `scripts/card.py`를 고칩니다.
 
 #### 붙여넣기 예시
 
@@ -268,6 +338,29 @@ Close해서 기록까지 정리된 주제를 모아 카드와 배지로 만듭�
 - 긴 제목과 분야 이름은 `…`로 잘립니다.
 - 카드 글꼴은 보는 사람의 기기에 있는 글꼴(Segoe UI, Apple SD Gothic Neo, Noto Sans KR 순)을 씁니다.
 
+#### 주제 색인
+
+[`topics/README.md`](topics/README.md)에 지금까지 받은 모든 주제가 정리됩니다. GitHub에서 `topics/` 폴더를 열면 바로 보입니다.
+
+- 맨 위 요약: 완료 · 진행 중 · 주 연속 · 내 댓글 · 평균 토론 턴
+- 분야(대표 라벨)별 표, `config.json`의 분야 순서. 설정에서 뺀 분야의 주제는 맨 아래에 남습니다.
+- 각 줄: 날짜 · 주제(파일 링크) · 난이도 · 상태(`완료 MM-DD` 또는 `진행 중`) · 내 댓글 수 (진행 중이면 `-`) · 결론 첫 줄 (60자까지, `/end`로 마무리하지 않았으면 `-`)
+
+#### 웹 페이지 (GitHub Pages)
+
+색인을 웹 페이지 홈으로도 공개합니다. 주소는 `https://<사용자명>.github.io/<저장소 이름>/`입니다. 이 저장소는 https://duskafka.github.io/personal-engineering-journal/ 입니다.
+
+처음 한 번 켭니다.
+
+1. 저장소 `Settings → Pages`를 엽니다.
+2. `Build and deployment`의 Source를 `Deploy from a branch`로 둡니다.
+3. Branch를 `main`, 폴더를 `/docs`로 고르고 `Save`를 누릅니다.
+4. 1~2분 뒤 위 주소에서 카드와 주제 색인이 보입니다.
+
+- 홈 한 장만 만들고, 주제 제목을 누르면 GitHub의 주제 파일로 이동합니다. GitHub Pages의 기본 빌드(Jekyll)는 글 안의 `{% ... %}`, `{{ ... }}`를 템플릿 문법으로 처리해서, 토론에 그런 코드(Helm, GitHub Actions 등)가 들어가면 페이지가 깨지기 때문입니다.
+- 테마는 GitHub Pages 기본 지원 테마 `minima`(라이트)입니다. 사이트 이름과 설명은 `docs/_config.yml`에서 바꿉니다.
+- 커밋마다 GitHub가 자동으로 다시 빌드하므로 별도 Workflow가 없습니다.
+
 ### 7. 로컬에서 확인하기
 
 Python 3.11 이상이면 설치할 것이 없습니다.
@@ -276,8 +369,9 @@ Python 3.11 이상이면 설치할 것이 없습니다.
 # 로직 self-check (네트워크 사용 안 함)
 python scripts/test_journal.py
 python scripts/test_card.py
+python scripts/test_setup.py
 
-# 현재 topics/ 기준으로 카드·배지 생성 → stats/, BADGES.md
+# 현재 topics/ 기준으로 생성 → stats/, BADGES.md, topics/README.md, docs/index.md
 python scripts/card.py
 ```
 
@@ -298,7 +392,10 @@ GEMINI_API_KEY="<키>" python scripts/journal.py topic
 
 | 증상 | 확인할 것 |
 |---|---|
-| 아침에 Issue가 안 옴 | `Actions` 탭에서 실행 여부 확인. GitHub 예약 실행은 지연될 수 있으니 수동 실행 |
+| 아침에 Issue가 안 옴 | `Actions` 탭에서 실행 여부 확인. 실행됐다면 로그의 `Skipping scheduled topic:` 줄에 이유(요일, 밀린 주제 수, 이미 있음)가 나옵니다. GitHub 예약 실행은 지연될 수 있으니 급하면 수동 실행 |
+| 주제 요청 Issue가 그대로임 | 저장소 소유자 계정으로 열었는지, `request` 라벨이 붙었는지 확인. 라벨이 없으면 Daily Topic을 한 번 실행해 라벨을 만든 뒤 다시 요청 |
+| 명령어가 안 먹힘 | 댓글 **맨 앞**에 썼는지, `prompts/commands/`에 같은 이름의 파일이 있는지 확인 |
+| 테스트가 `update topic-request.yml` 실패 | `config.json` 분야와 요청 템플릿의 분야 목록이 다름. 템플릿 목록을 맞춤 |
 | `All providers failed` | 아래 줄에 provider별 원인이 나옵니다. `skipped`는 Secret 미등록, `HTTP 401/403`은 잘못된 키, `HTTP 429`는 한도 초과 |
 | `All providers failed (provider_mode: single)` | single 모드라 첫 번째 provider만 시도했습니다. 그 provider를 고치거나 `provider_mode`를 `fallback`으로 바꿈 |
 | `unknown provider in provider_order` | `provider_order`의 이름이 `providers`의 `name`과 다름. 철자 확인 |
@@ -307,31 +404,82 @@ GEMINI_API_KEY="<키>" python scripts/journal.py topic
 | `copilot: exit ...` | GitHub 계정의 Copilot 활성화 여부와 남은 사용량 확인 |
 | `Unknown category` | 수동 입력한 `category`가 `config.json`에 없음 |
 | 댓글에 답글이 안 옴 | 저장소 소유자 계정으로 댓글을 달았는지, Issue에 `topic` 라벨이 있는지, Issue가 열려 있는지 확인 |
+| 답글에 논증 진행 줄이 없음 | AI가 진행도 형식을 지키지 않은 답글입니다. 그 답글만 빠지고 다음 답글에서 다시 표시됩니다. 자주 빠지면 `provider_order`에서 다른 AI를 앞에 둠 |
+| `/end`를 썼는데 안 닫힘 | 댓글 **맨 앞**에 썼는지 확인. `Actions` 탭의 `Discussion` 실행에서 `conclude` 작업 로그 확인. 실패하면 Issue에 실패 안내 댓글이 달립니다 |
+| `No valid conclusion returned` | AI가 두 번 모두 결론 형식(JSON)을 지키지 않음. Issue는 열린 채로 남으므로 다시 `/end`를 쓰거나 직접 Close |
+| `wrap_up needs ...` | `config.json`의 `wrap_up` 값 범위 확인 (`min_comments` 1 이상, `min_checks` 1~5) |
 | push 실패 | 브랜치 보호 규칙이 봇 커밋을 막는지 확인 |
 | 프로필 카드가 안 바뀜 | 이미지 캐시 때문에 몇 분 기다림. `stats/` 커밋이 있는지 확인 |
+| 웹 페이지가 404 | `Settings → Pages`가 켜져 있고 폴더가 `/docs`인지 확인 |
+| 웹 페이지가 예전 내용 | Pages 빌드에 1~2분 걸림. `Actions` 탭의 `pages build and deployment` 실행 결과 확인 |
+| `clashes with badge-...json` | 분야 이름이 `total`/`streak`/`comments`/`turns`임. `config.json`에서 다른 이름으로 바꿈 |
+| Setup이 `템플릿으로 만든 복사본이 아니라서` 실패 | 정상입니다. Setup은 `Use this template`로 만든 저장소에서만 기록을 지웁니다 |
+| Release가 안 만들어짐 | `CHANGELOG.md`에 태그와 같은 버전의 `## [x.y.z]` 섹션이 있는지, `Actions`의 `Release` 실행 결과 확인 |
+
+## 내 저장소로 시작하기 (템플릿)
+
+친구나 다른 사람이 같은 방식으로 자기 저널을 운영할 수 있습니다. 각자 자기 저장소에서 자기 Copilot·API 키로 동작합니다.
+
+**저장소 주인이 한 번 할 일**
+
+`Settings → General`에서 `Template repository`에 체크합니다. 저장소 첫 화면에 `Use this template` 버튼이 생깁니다.
+
+**새로 시작하는 사람이 할 일**
+
+1. 이 저장소의 `Use this template → Create a new repository`를 누릅니다. 공개(Public) 저장소로 만듭니다.
+2. **가장 먼저** 새 저장소의 `Actions → Setup → Run workflow`에서 `confirm`에 `reset`을 입력하고 실행합니다. 템플릿에 들어 있던 원래 주인의 주제 기록이 지워지고, README 링크와 카드·배지·색인·웹 페이지가 새 저장소에 맞게 다시 만들어집니다.
+3. AI를 준비합니다. 기본 순서는 Copilot이 먼저라, GitHub 계정에 Copilot이 켜져 있으면 키 없이 동작합니다. 다른 provider를 쓰려면 위 [1. 처음 설정](#1-처음-설정-한-번만)처럼 Secret을 등록합니다.
+4. 필요하면 `config.json`에서 분야, 난이도, 요일을 바꿉니다. 분야를 바꾸면 `.github/ISSUE_TEMPLATE/topic-request.yml`의 목록도 바꿉니다.
+5. [웹 페이지](#웹-페이지-github-pages)와 [프로필 카드](#6-github-프로필에-카드-달기)를 원하면 켭니다.
+
+- Setup은 `topics/`의 주제 파일, `README.md`의 저장소 주소, 자동 생성 파일만 바꿉니다. `config.json`, `prompts/`, Workflow는 그대로 둡니다.
+- Setup 전에 다음 날 예약 실행이 먼저 돌면 원래 주인의 기록과 섞입니다. 저장소를 만들자마자 Setup을 실행합니다.
+- 템플릿으로 만든 복사본에서만 실행됩니다. 원본 저장소에서 실행하면 아무것도 지우지 않고 실패합니다. `reset`을 입력하지 않아도 실패합니다.
+
+## 버전과 변경 기록
+
+변경 사항은 [CHANGELOG.md](CHANGELOG.md)에 버전별로 적습니다. 새 버전을 낼 때:
+
+1. `CHANGELOG.md` 맨 위에 `## [x.y.z] - YYYY-MM-DD` 섹션을 추가하고 커밋합니다.
+2. `git tag vx.y.z` 후 `git push origin vx.y.z`로 태그를 push합니다.
+3. `Release` Workflow가 그 섹션 내용으로 GitHub Release를 만듭니다.
 
 ## 구성
 
 ```text
 .github/workflows/
-├── daily-topic.yml     # 예약 + 수동 주제 생성
-└── discussion.yml      # 댓글 답글, Close 시 기록 정리
+├── daily-topic.yml     # 예약·수동·Issue 요청으로 주제 생성
+├── discussion.yml      # 댓글 답글, /end 결론 정리, Close 시 기록 정리
+├── setup.yml           # 템플릿 복사본 초기화 (한 번)
+└── release.yml         # v* 태그 push 시 GitHub Release 생성
+.github/ISSUE_TEMPLATE/
+└── topic-request.yml   # 주제 요청 Issue 양식
 scripts/
 ├── journal.py          # AI 호출(fallback)과 텍스트 처리 (Python 표준 라이브러리만 사용)
-├── card.py             # 프로필 카드 SVG, 배지 데이터, BADGES.md 생성
+├── card.py             # 카드 SVG, 배지 데이터, BADGES.md, 주제 색인, 웹 페이지 홈 생성
+├── setup.py            # 템플릿 복사본 초기화 (setup.yml이 실행)
+├── release_notes.py    # CHANGELOG에서 Release 본문 추출 (release.yml이 실행)
 ├── test_journal.py     # self-check
-└── test_card.py        # self-check
+├── test_card.py        # self-check
+└── test_setup.py       # self-check
 prompts/
 ├── topic-generator.md  # 주제 생성 프롬프트
-└── discussion.md       # 토론 상대 프롬프트
-config.json             # 관심 분야(영어, Issue 라벨로 사용), 난이도, AI provider 순서·모드
+├── discussion.md       # 토론 상대 프롬프트 (논증 진행도 포함)
+├── conclusion.md       # /end 결론 정리 프롬프트
+└── commands/           # 댓글 명령어 (/hint 등), 파일 하나가 명령어 하나
+config.json             # 관심 분야(영어, Issue 라벨로 사용), 난이도, 요일·밀린 주제 제한, AI provider 순서·모드
 topics/                 # 생성된 주제와 토론 기록
+topics/README.md        # 주제 색인 (자동 생성)
 stats/                  # 프로필 카드와 배지 데이터 (자동 생성)
 BADGES.md               # 카드·배지 갤러리 (자동 생성)
+CHANGELOG.md            # 버전별 변경 기록
+docs/
+├── _config.yml         # GitHub Pages 설정 (minima 테마)
+└── index.md            # 웹 페이지 홈 (자동 생성)
 ```
 
 외부 Python 패키지가 없습니다. GitHub I/O는 Runner에 설치된 `gh` CLI가, AI 호출은 `urllib`(Copilot만 `npx @github/copilot`)가 담당합니다.
 
 ## 범위
 
-지금은 혼자 쓰는 도구입니다. 별도 서버, 데이터베이스, 로그인, 자체 UI는 만들지 않습니다. 한 달 사용 후 필요성이 확인된 기능만 추가합니다.
+한 사람이 자기 저장소에서 쓰는 도구입니다. 함께 쓰고 싶은 사람은 [템플릿](#내-저장소로-시작하기-템플릿)으로 각자 저장소를 만듭니다. 별도 서버, 데이터베이스, 로그인, 자체 UI는 만들지 않습니다. 한 달 사용 후 필요성이 확인된 기능만 추가합니다.
