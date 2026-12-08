@@ -25,9 +25,10 @@
   └─ discussion.yml (archive)
        └─ 토론 전체를 주제 파일의 "토론 기록" 섹션으로 커밋
 
-AI 호출은 config.json의 providers 순서대로 시도
-  Gemini → Copilot CLI → Groq → Cloudflare Workers AI
-  키가 없으면 건너뛰고, 실패(한도 초과·오류)하면 다음 provider로 넘어감
+AI 호출은 config.json의 provider_order 순서대로 시도 (기본값)
+  Copilot CLI → Gemini → Groq → Cloudflare Workers AI
+  fallback 모드: 키가 없으면 건너뛰고, 실패(한도 초과·오류)하면 다음 provider로 넘어감
+  single 모드: 첫 번째 provider만 쓰고, 실패하면 그대로 실패
 ```
 
 ## 사용법
@@ -69,7 +70,7 @@ git push -u origin main
 1. 저장소의 `Actions` 탭 → 왼쪽 `Daily Topic` → `Run workflow` → `Run workflow`.
 2. 1분 정도 기다린 뒤 확인합니다.
    - `topics/YYYY/MM/` 아래에 새 파일이 커밋되었는가? 파일 앞부분의 `model:`에 어떤 AI가 썼는지 기록됩니다.
-   - `Issues` 탭에 `topic` 라벨과 분야 라벨이 붙은 Issue가 생겼는가? 주제 본문 바로 아래에 주제를 만든 AI가 `— gemini/gemini-3.8-flash`처럼 표시됩니다.
+   - `Issues` 탭에 `topic` 라벨과 분야 라벨이 붙은 Issue가 생겼는가? 주제 본문 바로 아래에 주제를 만든 AI가 `— copilot/auto`처럼 표시됩니다.
 3. 그 Issue에 아무 댓글이나 달고 1분 안에 AI 답글이 오는지 확인합니다. 답글 끝에 답한 모델 이름이 붙습니다.
 
 이후에는 매일 08:00 KST 전후로 자동 실행됩니다.
@@ -97,12 +98,13 @@ git push -u origin main
 
 ### 3. 원하는 주제 바로 받기
 
-`Actions → Daily Topic → Run workflow`에서 입력값을 채워 실행합니다. 둘 다 비워도 됩니다.
+`Actions → Daily Topic → Run workflow`에서 입력값을 채워 실행합니다. 모두 비워 두거나 기본값으로 둬도 됩니다.
 
 | 입력 | 설명 | 예시 |
 |---|---|---|
 | `category` | `config.json`의 분야 이름 중 하나. 목록에 없으면 실패합니다 | `database` |
 | `keyword` | 함께 고려할 자유 키워드. 목록에 없는 주제는 여기에 씁니다 | `낙관적 락` |
+| `difficulty` | 이번 주제의 난이도. `config`는 `config.json`의 `difficulty`를 씁니다. [난이도 기준](#난이도-기준) 참고 | `고급` |
 
 수동 실행은 같은 날 이미 주제가 있어도 새 주제를 만듭니다. 예약 실행은 그날 주제가 있으면 건너뜁니다.
 
@@ -111,17 +113,58 @@ git push -u origin main
 | 바꿀 것 | 위치 | 방법 |
 |---|---|---|
 | 관심 분야 | `config.json` → `categories` | 영어 소문자 kebab-case로 추가·삭제. 예: `message-queue`. 이 이름이 그대로 Issue 라벨이 되고, 처음 쓰일 때 라벨이 자동 생성됩니다 |
-| 난이도 | `config.json` → `difficulty` | `초급` / `중급` / `고급` |
-| AI 순서·모델 | `config.json` → `providers` | 아래 "AI provider" 참고 |
+| 난이도 | `config.json` → `difficulty` | `초급` / `중급` / `고급` 중 하나. 예약 실행의 기본값입니다. 아래 [난이도 기준](#난이도-기준) 참고 |
+| AI 순서 | `config.json` → `provider_order` | 쓸 provider 이름을 우선순위대로 나열. 아래 "AI provider" 참고 |
+| AI 실패 시 동작 | `config.json` → `provider_mode` | `fallback`(다음 provider로) / `single`(그대로 실패) |
+| AI 모델 | `config.json` → `providers` | 각 항목의 `model` |
 | 실행 시각 | `.github/workflows/daily-topic.yml` → `cron` | UTC 기준이라 KST에서 9시간을 뺍니다. 예: 07:00 KST는 `0 22 * * *` |
 | 질문 스타일 | `prompts/topic-generator.md` | 프롬프트만 고치면 됩니다 |
 | 토론 스타일 | `prompts/discussion.md` | 프롬프트만 고치면 됩니다 |
 
 분야를 목록에서 빼도 기존 라벨과 과거 Issue의 라벨은 남습니다. 필요하면 `Issues → Labels`에서 직접 지웁니다.
 
+#### 난이도 기준
+
+AI는 아래 기준에 맞춰 질문의 범위와 제약을 정합니다. 같은 기준이 `prompts/topic-generator.md`에도 들어 있어, 기준을 바꾸려면 그 파일을 고칩니다.
+
+| 난이도 | 기준 | 예시 질문 (database) | 예시 질문 (network) |
+|---|---|---|---|
+| `초급` | 하나의 개념을 구체적인 코드나 업무 상황에 적용. 트레이드오프는 하나. 1~2년차가 실무에서 바로 마주칠 수준 | 조회가 느린 테이블에 인덱스를 추가하면 어떤 경우에 오히려 쓰기 성능이 나빠질까? | API 호출 타임아웃을 몇 초로 잡을지 정할 때 무엇을 기준으로 삼아야 할까? |
+| `중급` | 운영 제약(트래픽, 정합성, 팀 상황 등) 아래에서 여러 선택지를 비교. 정답이 하나로 정해지지 않음 | 읽기 성능을 위해 비정규화를 도입할 때 정합성을 어디까지 포기하고 무엇으로 보완할까? | 서비스 간 통신에서 재시도와 서킷 브레이커를 함께 쓸 때 재시도 폭주를 어떻게 막을까? |
+| `고급` | 규모, 장애, 조직, 마이그레이션 같은 제약이 겹침. 잘못 고르면 비용이 크고 되돌리기 어려운 설계 판단 | 서비스 중단 없이 단일 DB를 샤딩으로 옮길 때 이중 쓰기 기간의 불일치를 누가, 어떻게 책임질까? | 멀티 리전 장애 조치에서 DNS 기반 전환과 애니캐스트 중 무엇을 택하고, 전환 중 끊기는 연결은 어떻게 다룰까? |
+
+- 매일 예약 실행은 `config.json`의 `difficulty`를 씁니다.
+- 수동 실행에서 `difficulty`를 고르면 그 주제만 해당 난이도로 만듭니다.
+- 주제 파일과 Issue에 적히는 난이도는 항상 요청한 값입니다. AI가 다르게 적어도 요청한 값으로 바꿉니다.
+
 ### 5. AI provider
 
-`config.json`의 `providers`는 위에서부터 차례로 시도됩니다.
+`config.json`에서 provider 정의(`providers`)와 사용 순서(`provider_order`), 실패 시 동작(`provider_mode`)을 따로 정합니다.
+
+```json
+"provider_order": ["copilot", "gemini", "groq", "cloudflare"],
+"provider_mode": "fallback",
+```
+
+**우선순위 바꾸기:** `provider_order`의 이름 순서만 바꿉니다.
+
+- 예: Gemini를 먼저 쓰려면 `["gemini", "copilot", "groq", "cloudflare"]`.
+- 목록에서 뺀 provider는 쓰지 않습니다. 예: `["copilot", "gemini"]`이면 Groq와 Cloudflare는 키가 있어도 호출하지 않습니다.
+- `providers`에 없는 이름이나 중복된 이름을 쓰면 Workflow가 바로 실패합니다.
+- `provider_order`를 지우면 `providers` 배열 순서를 씁니다.
+
+**모드 고르기 (`provider_mode`)**
+
+| 모드 | 동작 | 이럴 때 |
+|---|---|---|
+| `fallback` (기본) | 순서대로 시도. 키가 없으면 건너뛰고, 실패하면 다음 provider로 넘어감. 모두 실패하면 Workflow 실패 | 매일 빠짐없이 주제를 받고 싶을 때 |
+| `single` | `provider_order`의 첫 번째만 사용. 키가 없거나 실패하면 다른 provider를 쓰지 않고 Workflow 실패 | 항상 같은 AI의 답만 받고 싶을 때, 특정 provider를 시험할 때 |
+
+두 모드 모두 429(한도 초과), 5xx, 네트워크 오류는 같은 provider로 10초 뒤 한 번 더 시도합니다.
+
+이 모드는 매일 주제 생성과 댓글 답글에 똑같이 적용됩니다.
+
+**provider 정의 (`providers`)**
 
 ```json
 {"name": "gemini", "url": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", "key_env": "GEMINI_API_KEY", "model": "gemini-3.8-flash"}
@@ -135,9 +178,7 @@ git push -u origin main
 | `key_env` | API 키를 담은 환경 변수 이름 |
 | `model` | 모델 ID. 모델이 폐기되어 `HTTP 404`가 나면 여기만 바꿉니다 |
 
-**순서 바꾸기:** 항목의 순서를 바꾸면 됩니다. 예를 들어 Groq를 가장 먼저 쓰려면 groq 항목을 맨 위로 옮깁니다.
-
-**fallback 규칙**
+**fallback 규칙 (자세히)**
 
 - `key_env`의 값이 비어 있으면 건너뜁니다.
 - 429(한도 초과), 5xx, 네트워크 오류는 10초 뒤 한 번 더 시도하고, 그래도 실패하면 다음 provider로 넘어갑니다.
@@ -146,9 +187,10 @@ git push -u origin main
 
 **Copilot 참고**
 
+- 기본 순서에서 Copilot이 첫 번째라 **매일 주제 생성과 모든 댓글 답글에 저장소 소유자의 Copilot 사용량이 쓰입니다.** 아끼려면 `provider_order`에서 Copilot을 뒤로 옮깁니다.
 - Workflow의 기본 `GITHUB_TOKEN`으로 Copilot CLI를 실행합니다. 개인 저장소에서는 **저장소 소유자의 Copilot 사용량(AI Credits)이 차감**됩니다. IDE에서 쓰는 Copilot과 같은 한도를 나눠 씁니다.
 - Copilot Free 플랜은 모델을 고를 수 없어 `"model": "auto"`만 동작합니다. 유료 플랜은 [Copilot CLI 문서](https://docs.github.com/en/copilot/reference/copilot-cli-reference/cli-command-reference)의 지원 모델 ID를 지정할 수 있습니다.
-- Copilot 차례가 오면 그때 CLI를 내려받아 실행하므로, 이 경우 답이 1~2분 늦어질 수 있습니다.
+- 실행할 때마다 CLI를 내려받아 실행하므로 Copilot의 답은 1~2분 늦어질 수 있습니다.
 - CLI는 빈 임시 폴더에서 다른 AI 키 없이 실행되고, 도구 사용 권한을 주지 않습니다.
 
 **다른 OpenAI 호환 provider 추가하기** (예: OpenRouter)
@@ -162,6 +204,7 @@ git push -u origin main
    ```json
    {"name": "openrouter", "url": "https://openrouter.ai/api/v1/chat/completions", "key_env": "OPENROUTER_API_KEY", "model": "<모델 ID>"}
    ```
+4. `provider_order`의 원하는 위치에 `"openrouter"`를 넣습니다. 넣지 않으면 정의만 있고 호출되지 않습니다.
 
 URL과 모델 ID는 각 provider의 공식 문서에서 확인합니다.
 
@@ -238,7 +281,7 @@ python scripts/test_card.py
 python scripts/card.py
 ```
 
-실제 AI 호출까지 확인하려면 키를 환경 변수로 주고 실행합니다. `topics/` 아래에 실제 파일이 생기므로 확인 후 지우거나 커밋합니다. Copilot은 Actions 전용이라 로컬에서는 건너뜁니다.
+실제 AI 호출까지 확인하려면 키를 환경 변수로 주고 실행합니다. `topics/` 아래에 실제 파일이 생기므로 확인 후 지우거나 커밋합니다. Copilot은 Actions 전용이라 로컬에서는 건너뜁니다. `provider_mode`가 `single`이고 Copilot이 첫 번째면 로컬 실행은 항상 실패하니, 로컬에서 시험할 때는 키가 있는 provider를 `provider_order` 맨 앞에 둡니다.
 
 ```powershell
 # PowerShell
@@ -257,6 +300,9 @@ GEMINI_API_KEY="<키>" python scripts/journal.py topic
 |---|---|
 | 아침에 Issue가 안 옴 | `Actions` 탭에서 실행 여부 확인. GitHub 예약 실행은 지연될 수 있으니 수동 실행 |
 | `All providers failed` | 아래 줄에 provider별 원인이 나옵니다. `skipped`는 Secret 미등록, `HTTP 401/403`은 잘못된 키, `HTTP 429`는 한도 초과 |
+| `All providers failed (provider_mode: single)` | single 모드라 첫 번째 provider만 시도했습니다. 그 provider를 고치거나 `provider_mode`를 `fallback`으로 바꿈 |
+| `unknown provider in provider_order` | `provider_order`의 이름이 `providers`의 `name`과 다름. 철자 확인 |
+| `difficulty ... must be one of` | `config.json`의 `difficulty`나 수동 입력이 `초급`/`중급`/`고급`이 아님 |
 | `HTTP 404` | 모델 이름 폐기. `config.json`의 해당 provider `model`을 현재 모델로 변경 |
 | `copilot: exit ...` | GitHub 계정의 Copilot 활성화 여부와 남은 사용량 확인 |
 | `Unknown category` | 수동 입력한 `category`가 `config.json`에 없음 |
@@ -278,7 +324,7 @@ scripts/
 prompts/
 ├── topic-generator.md  # 주제 생성 프롬프트
 └── discussion.md       # 토론 상대 프롬프트
-config.json             # 관심 분야(영어, Issue 라벨로 사용), 난이도, AI provider 순서
+config.json             # 관심 분야(영어, Issue 라벨로 사용), 난이도, AI provider 순서·모드
 topics/                 # 생성된 주제와 토론 기록
 stats/                  # 프로필 카드와 배지 데이터 (자동 생성)
 BADGES.md               # 카드·배지 갤러리 (자동 생성)

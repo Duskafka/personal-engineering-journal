@@ -11,11 +11,16 @@ on:
       keyword:
         description: '함께 고려할 키워드 (선택)'
         required: false
+      difficulty:
+        description: '난이도. config는 config.json difficulty 값을 사용'
+        type: choice
+        options: [config, 초급, 중급, 고급]
+        default: config
 
 permissions:
   contents: write         # 주제 파일 커밋
   issues: write           # 주제 Issue 생성
-  copilot-requests: write # Copilot CLI fallback (GITHUB_TOKEN 인증)
+  copilot-requests: write # Copilot CLI (GITHUB_TOKEN 인증)
 
 # discussion.yml의 archive Job과 같은 그룹: 커밋 충돌 방지
 concurrency:
@@ -25,14 +30,14 @@ concurrency:
 jobs:
   topic:
     runs-on: ubuntu-latest
-    timeout-minutes: 20 # fallback까지 가면 Copilot CLI 실행에 최대 5분
+    timeout-minutes: 20 # Copilot CLI 한 번 실행에 최대 5분
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Generate topic
         id: topic
         env:
-          # AI provider 키. 등록하지 않은 Secret은 빈 값이 되고 해당 provider는 건너뜀 (config.json providers 순서)
+          # AI provider 키. 등록하지 않은 Secret은 빈 값이 됨 (순서와 모드는 config.json provider_order, provider_mode)
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GITHUB_TOKEN: ${{ github.token }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
@@ -41,6 +46,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           CATEGORY: ${{ inputs.category }}
           KEYWORD: ${{ inputs.keyword }}
+          DIFFICULTY: ${{ inputs.difficulty }} # 예약 실행에서는 빈 값 = config 값
         run: python3 scripts/journal.py topic
 
       - name: Commit topic and open issue

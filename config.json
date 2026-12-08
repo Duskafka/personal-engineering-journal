@@ -11,6 +11,8 @@
     "engineering-culture"
   ],
   "difficulty": "중급",
+  "provider_order": ["copilot", "gemini", "groq", "cloudflare"],
+  "provider_mode": "fallback",
   "providers": [
     {
       "name": "gemini",

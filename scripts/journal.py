@@ -3,10 +3,11 @@
 
 Python only talks to the AI providers and formats text. All GitHub I/O is done
 by `gh` in the workflows. Providers are tried in the order of config.json
-`providers`; one without a key is skipped, one that fails hands over to the next.
+`provider_order`. In "fallback" mode one without a key is skipped and one that fails
+hands over to the next; in "single" mode only the first one is used.
 
 Usage:
-  journal.py topic                         # env: EVENT_NAME, CATEGORY, KEYWORD
+  journal.py topic                         # env: EVENT_NAME, CATEGORY, KEYWORD, DIFFICULTY
   journal.py reply <thread.json> <out.md>  # env: OWNER
   journal.py archive <thread.json>         # env: OWNER
 
@@ -31,6 +32,7 @@ PROMPTS = ROOT / "prompts"
 KST = timezone(timedelta(hours=9))  # no DST, so a fixed offset is exact (and needs no tzdata on Windows)
 
 PROVIDER_TYPES = ("openai", "copilot-cli")
+PROVIDER_MODES = ("fallback", "single")
 ENV_NAME = re.compile(r"[A-Z][A-Z0-9_]*")
 URL_VAR = re.compile(r"\{([A-Z][A-Z0-9_]*)\}")
 RETRYABLE = (429, 500, 502, 503, 504)
@@ -76,7 +78,21 @@ def load_providers(cfg):
             raise ValueError(f"config.json: provider {p['name']!r} type must be one of {PROVIDER_TYPES}")
         if kind == "openai" and not (isinstance(p.get("url"), str) and p["url"].startswith("https://")):
             raise ValueError(f"config.json: provider {p['name']!r} needs an https:// url")
-    return ps
+    by_name = {p["name"]: p for p in ps}
+    if len(by_name) != len(ps):
+        raise ValueError("config.json: provider names must be unique")
+    order = cfg.get("provider_order", list(by_name))  # missing: array order
+    if (not isinstance(order, list) or not order or not all(isinstance(n, str) for n in order)
+            or len(set(order)) != len(order)):
+        raise ValueError("config.json: provider_order must be a non-empty list of provider names without duplicates")
+    unknown = [n for n in order if n not in by_name]
+    if unknown:
+        raise ValueError(f"config.json: unknown provider in provider_order: {', '.join(unknown)} "
+                         f"(defined: {', '.join(by_name)})")
+    mode = cfg.get("provider_mode", "fallback")
+    if mode not in PROVIDER_MODES:
+        raise ValueError(f"config.json: provider_mode must be one of {PROVIDER_MODES}, got {mode!r}")
+    return [by_name[n] for n in order], mode
 
 
 def resolve_url(url, env):
@@ -162,10 +178,10 @@ def call_copilot(p, key, system, messages):
     return text
 
 
-def chat(system, messages, providers):
-    """Try providers in order. Returns (text, "name/model") or exits listing every failure."""
+def chat(system, messages, providers, mode="fallback"):
+    """Try providers in order ("single": only the first). Returns (text, "name/model") or exits listing every failure."""
     errors = []
-    for p in providers:
+    for p in providers[:1] if mode == "single" else providers:
         label = f"{p['name']}/{p['model']}"
         key = os.environ.get(p["key_env"], "").strip()
         if not key:
@@ -181,10 +197,21 @@ def chat(system, messages, providers):
             continue
         print(f"Answered by {label}", file=sys.stderr)
         return text, label
-    sys.exit("All providers failed:\n" + "\n".join(f"- {x}" for x in errors))
+    sys.exit(f"All providers failed (provider_mode: {mode}):\n" + "\n".join(f"- {x}" for x in errors))
 
 
 # ---------- topic ----------
+
+def pick_difficulty(cfg, override):
+    """The manual-run input wins; empty or "config" means config.json difficulty."""
+    value = (override or "").strip()
+    source = "difficulty input"
+    if value in ("", "config"):
+        value, source = cfg.get("difficulty"), "config.json difficulty"
+    if value not in DIFFICULTIES:
+        raise ValueError(f"{source} must be one of {', '.join(DIFFICULTIES)}, got {value!r}")
+    return value
+
 
 def load_categories(cfg):
     cats = cfg.get("categories")
@@ -309,7 +336,8 @@ def cmd_topic():
     cfg = load_config()
     try:
         cats = load_categories(cfg)
-        providers = load_providers(cfg)
+        providers, mode = load_providers(cfg)
+        difficulty = pick_difficulty(cfg, os.environ.get("DIFFICULTY"))
     except ValueError as e:
         sys.exit(str(e))
     category = os.environ.get("CATEGORY", "").strip() or cats[now.toordinal() % len(cats)]
@@ -320,7 +348,7 @@ def cmd_topic():
     request = (
         f"주 분야 (primary category): {category}\n"
         f"선택 가능한 분야 목록 (labels는 여기서만 고를 것): {', '.join(cats)}\n"
-        f"난이도: {cfg['difficulty']}\n"
+        f"난이도: {difficulty}\n"
     )
     if keyword:
         request += f"함께 고려할 키워드: {keyword}\n"
@@ -331,7 +359,7 @@ def cmd_topic():
     system = (PROMPTS / "topic-generator.md").read_text(encoding="utf-8")
     messages = [{"role": "user", "content": request}]
     for attempt in range(2):  # one retry when the model breaks the JSON contract
-        text, model = chat(system, messages, providers)
+        text, model = chat(system, messages, providers, mode)
         try:
             t = parse_topic(text, category, cats)
             break
@@ -340,6 +368,7 @@ def cmd_topic():
     else:
         sys.exit("No valid topic returned; no file written")
 
+    t["difficulty"] = difficulty  # what was asked for, even if the model labelled it differently
     base = f"{day}-{slugify(t['slug'])}"
     path = month_dir / f"{base}.md"
     n = 2
@@ -395,11 +424,11 @@ def cmd_reply(thread_path, out_path):
         print("Last turn is already a reply, nothing to do")
         return
     try:
-        providers = load_providers(load_config())
+        providers, mode = load_providers(load_config())
     except ValueError as e:
         sys.exit(str(e))
     system = (PROMPTS / "discussion.md").read_text(encoding="utf-8")
-    text, model = chat(system, messages, providers)
+    text, model = chat(system, messages, providers, mode)
     Path(out_path).write_text(text + signature(model), encoding="utf-8")
 
 

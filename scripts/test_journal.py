@@ -149,8 +149,34 @@ PROVIDERS = [
 ]
 
 
+def test_provider_order_and_mode():
+    load = lambda **extra: journal.load_providers({"providers": PROVIDERS, **extra})
+    assert load() == (PROVIDERS, "fallback")  # no order: array order, default mode
+    ps, mode = load(provider_order=["c", "a"], provider_mode="single")
+    assert [p["name"] for p in ps] == ["c", "a"] and mode == "single"  # b left out = not used
+    for bad in ([], ["a", "a"], ["a", "zzz"], "a", [1], None):
+        assert raises(lambda: load(provider_order=bad)), bad
+    assert raises(lambda: load(provider_mode="rotation"))
+    assert raises(journal.load_providers, {"providers": [PROVIDERS[0], PROVIDERS[0]]})  # duplicate names
+    cfg = json.loads((journal.ROOT / "config.json").read_text(encoding="utf-8"))
+    ps, mode = journal.load_providers(cfg)
+    assert ps[0]["name"] == "copilot" and mode == "fallback"  # shipped default
+
+
+def test_pick_difficulty():
+    cfg = {"difficulty": "중급"}
+    assert journal.pick_difficulty(cfg, None) == "중급"
+    assert journal.pick_difficulty(cfg, "") == "중급"  # scheduled run
+    assert journal.pick_difficulty(cfg, "config") == "중급"
+    assert journal.pick_difficulty(cfg, " 고급 ") == "고급"  # manual input wins
+    assert raises(journal.pick_difficulty, cfg, "어려움")
+    assert raises(journal.pick_difficulty, {"difficulty": "hard"}, "")
+    assert raises(journal.pick_difficulty, {}, "")
+    journal.pick_difficulty(json.loads((journal.ROOT / "config.json").read_text(encoding="utf-8")), "")
+
+
 def test_load_providers():
-    assert journal.load_providers({"providers": PROVIDERS}) == PROVIDERS
+    assert journal.load_providers({"providers": PROVIDERS})[0] == PROVIDERS
     bad_entries = [
         {"name": "x", "key_env": "K", "model": "m"},                          # openai without url
         {"name": "x", "url": "http://x", "key_env": "K", "model": "m"},       # not https
@@ -235,6 +261,29 @@ def test_chat_fallback():
         assert False, "must exit"
     except SystemExit as e:
         assert str(e).count("skipped") == 3
+
+
+def test_chat_single_mode():
+    single = lambda: journal.chat("sys", [{"role": "user", "content": "q"}], PROVIDERS, "single")
+    env = {"KEY_A": "ka", "KEY_B": "kb", "KEY_C": "kc"}
+    assert with_fakes(env, answer("A"), answer("B"), single) == ("A:ka", "a/m1")
+    seen = []
+
+    def openai(p, key, system, messages):
+        seen.append(p["name"])
+        raise journal.ProviderError("HTTP 503")
+    try:
+        with_fakes(env, openai, answer("B"), single)
+        assert False, "single mode must not fall back"
+    except SystemExit as e:
+        assert "provider_mode: single" in str(e) and "b:" not in str(e)
+    assert seen == ["a"]
+    # first provider without a key: fail, don't move on to b
+    try:
+        with_fakes({"KEY_B": "kb"}, answer("A"), answer("B"), single)
+        assert False, "must exit"
+    except SystemExit as e:
+        assert "a: skipped" in str(e)
 
 
 if __name__ == "__main__":

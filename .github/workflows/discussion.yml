@@ -20,11 +20,11 @@ jobs:
       github.event.comment.user.login == github.repository_owner &&
       contains(github.event.issue.labels.*.name, 'topic')
     runs-on: ubuntu-latest
-    timeout-minutes: 15 # fallback까지 가면 Copilot CLI 실행에 최대 5분
+    timeout-minutes: 15 # Copilot CLI 한 번 실행에 최대 5분
     permissions:
       contents: read
       issues: write
-      copilot-requests: write # Copilot CLI fallback (GITHUB_TOKEN 인증)
+      copilot-requests: write # Copilot CLI (GITHUB_TOKEN 인증)
     concurrency:
       group: reply-${{ github.event.issue.number }}
       cancel-in-progress: false
@@ -34,7 +34,7 @@ jobs:
       - name: Reply with AI
         env:
           GH_TOKEN: ${{ github.token }}
-          # AI provider 키. 등록하지 않은 Secret은 빈 값이 되고 해당 provider는 건너뜀 (config.json providers 순서)
+          # AI provider 키. 등록하지 않은 Secret은 빈 값이 됨 (순서와 모드는 config.json provider_order, provider_mode)
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GITHUB_TOKEN: ${{ github.token }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
