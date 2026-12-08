@@ -167,18 +167,47 @@ URL과 모델 ID는 각 provider의 공식 문서에서 확인합니다.
 
 ### 6. GitHub 프로필에 카드 달기
 
-Close해서 기록까지 정리된 주제를 모아 카드 이미지로 만듭니다. 프로필 README(`<사용자명>/<사용자명>` 저장소)에 넣으면 어떤 주제를 고민해 왔는지 보여줄 수 있습니다.
+Close해서 기록까지 정리된 주제를 모아 카드와 배지로 만듭니다. 프로필 README(`<사용자명>/<사용자명>` 저장소)에 넣으면 어떤 주제를 고민해 왔는지 보여줄 수 있습니다.
 
-카드에 표시되는 것:
+**모든 종류를 실제 모습으로 보고 코드를 복사하려면 [BADGES.md](BADGES.md)를 엽니다.**
 
-- **고민 완료:** Close되어 `## 토론 기록`이 정리된 주제 수
-- **주 연속:** 완료한 주제가 있는 주(월~일)가 연속된 수. 이번 주에 아직 완료가 없어도 주가 끝날 때까지는 유지됩니다
-- **분야:** 완료한 주제의 분야별 개수 (상위 5개)
-- **최근 고민:** 최근 완료한 주제 5개 (완료일 · 분야 · 제목)
+#### 고를 수 있는 것
 
-카드는 `stats/card-dark.svg`와 `stats/card-light.svg`로 저장되고, 매일 주제를 만들 때와 Issue를 Close할 때 자동으로 갱신됩니다.
+| 종류 | 내용 | 파일 |
+|---|---|---|
+| 전체 카드 | 숫자 + 분야 + 최근 고민 | `stats/card-<테마>.svg` |
+| 컴팩트 카드 | 숫자 + 분야 | `stats/card-compact-<테마>.svg` |
+| 최근 고민 카드 | 최근 고민 목록 | `stats/card-recent-<테마>.svg` |
+| shields.io 배지 | 고민 완료, 주 연속, 분야별 개수 | `stats/badge-*.json` |
 
-프로필 README에 아래 코드를 붙여넣습니다. 보는 사람의 GitHub 테마에 맞춰 다크/라이트 카드가 선택되고, 카드를 누르면 이 저장소로 이동합니다. `Duskafka/personal-engineering-journal`은 자기 저장소 경로로 바꿉니다.
+- 카드 테마: `dark`, `light`, `dimmed`(GitHub Dark Dimmed 톤), `nord`, `mono`(흑백). `<picture>`로 dark/light를 묶으면 보는 사람의 GitHub 테마에 맞춰 바뀝니다.
+- 배지 스타일: `flat`, `flat-square`, `for-the-badge`, `plastic`. URL의 `style=` 값만 바꾸면 됩니다.
+- 분야별 배지는 `config.json`의 모든 분야에 만들어집니다. 완료가 없는 분야는 0으로 보입니다.
+
+#### 숫자의 뜻
+
+| 항목 | 기준 |
+|---|---|
+| 고민 완료 | Close되어 주제 파일에 `## 토론 기록`이 붙은 주제 수. 열린 Issue는 세지 않습니다 |
+| 완료일 | Issue를 Close한 날(KST). 기록에 `> 완료: YYYY-MM-DD` 줄로 남습니다. 이 줄이 없는 예전 기록은 주제 날짜를 씁니다 |
+| 주 연속 | 완료일이 있는 주(월~일)가 끊기지 않고 이어진 수. 이번 주에 아직 완료가 없어도 주가 끝날 때까지는 지난주까지의 기록을 유지합니다 |
+| 분야 | 주제의 첫 번째 분야(대표 라벨) 기준 개수. 카드에는 많은 순으로 상위 5개 |
+| 최근 고민 | 완료일이 최근인 주제 5개 (완료일 · 분야 · 제목) |
+
+주 연속 예: 지난주와 그 전주에 하나씩 완료했다면, 이번 주 수요일에는 아직 완료가 없어도 `2`입니다. 이번 주가 완료 없이 끝나면 다음 주 월요일에 `0`이 됩니다.
+
+#### 갱신 시점
+
+`scripts/card.py`가 카드, 배지 데이터, `BADGES.md`를 한꺼번에 다시 만듭니다. 실행되는 때:
+
+- 매일 주제를 만들 때 (완료가 없는 날에도 주 연속이 날짜에 맞게 바뀝니다)
+- `topic` Issue를 Close할 때
+
+`BADGES.md`와 `stats/`는 자동 생성 파일이라 직접 고치면 다음 실행 때 덮어씌워집니다. 테마나 레이아웃을 바꾸려면 `scripts/card.py`를 고칩니다.
+
+#### 붙여넣기 예시
+
+전체 카드를 자동 테마로 넣는 코드입니다. `Duskafka/personal-engineering-journal`은 자기 저장소 경로로 바꿉니다. 다른 종류의 코드는 [BADGES.md](BADGES.md)에 있습니다.
 
 ```html
 <a href="https://github.com/Duskafka/personal-engineering-journal">
@@ -189,7 +218,12 @@ Close해서 기록까지 정리된 주제를 모아 카드 이미지로 만듭�
 </a>
 ```
 
-> GitHub는 README 이미지를 캐시하므로 카드가 갱신된 뒤 프로필에 보이기까지 몇 분 걸릴 수 있습니다.
+#### 한계
+
+- GitHub는 README 이미지를 캐시합니다. 갱신된 카드가 프로필에 보이기까지 몇 분 걸릴 수 있고, shields.io 배지는 최대 1시간 걸립니다.
+- 카드는 이미지 한 장이라 어디를 눌러도 이 저장소로 이동합니다. 제목마다 다른 링크를 걸 수는 없습니다.
+- 긴 제목과 분야 이름은 `…`로 잘립니다.
+- 카드 글꼴은 보는 사람의 기기에 있는 글꼴(Segoe UI, Apple SD Gothic Neo, Noto Sans KR 순)을 씁니다.
 
 ### 7. 로컬에서 확인하기
 
@@ -200,7 +234,7 @@ Python 3.11 이상이면 설치할 것이 없습니다.
 python scripts/test_journal.py
 python scripts/test_card.py
 
-# 현재 topics/ 기준으로 카드 생성 → stats/
+# 현재 topics/ 기준으로 카드·배지 생성 → stats/, BADGES.md
 python scripts/card.py
 ```
 
@@ -238,7 +272,7 @@ GEMINI_API_KEY="<키>" python scripts/journal.py topic
 └── discussion.yml      # 댓글 답글, Close 시 기록 정리
 scripts/
 ├── journal.py          # AI 호출(fallback)과 텍스트 처리 (Python 표준 라이브러리만 사용)
-├── card.py             # 프로필 카드 SVG 생성
+├── card.py             # 프로필 카드 SVG, 배지 데이터, BADGES.md 생성
 ├── test_journal.py     # self-check
 └── test_card.py        # self-check
 prompts/
@@ -246,7 +280,8 @@ prompts/
 └── discussion.md       # 토론 상대 프롬프트
 config.json             # 관심 분야(영어, Issue 라벨로 사용), 난이도, AI provider 순서
 topics/                 # 생성된 주제와 토론 기록
-stats/                  # 프로필 카드 (자동 생성)
+stats/                  # 프로필 카드와 배지 데이터 (자동 생성)
+BADGES.md               # 카드·배지 갤러리 (자동 생성)
 ```
 
 외부 Python 패키지가 없습니다. GitHub I/O는 Runner에 설치된 `gh` CLI가, AI 호출은 `urllib`(Copilot만 `npx @github/copilot`)가 담당합니다.

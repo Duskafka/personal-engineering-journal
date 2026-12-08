@@ -77,20 +77,71 @@ def test_fit():
     assert card.fit("a < b & c", 200, 12) == "a &lt; b &amp; c"
 
 
+ITEMS = [
+    {"date": WED, "done": WED, "title": "<script>alert(1)</script> & 질문", "category": "database"},
+    {"date": WED, "done": WED, "title": "두 번째", "category": "network"},
+]
+
+
 def test_render_svg():
-    items = [
-        {"date": WED, "done": WED, "title": "<script>alert(1)</script> & 질문", "category": "database"},
-        {"date": WED, "done": WED, "title": "두 번째", "category": "network"},
-    ]
-    s = card.summarize(items, WED)
+    s = card.summarize(ITEMS, WED)
     empty = card.summarize([], WED)
-    for theme in card.THEMES:
-        for stats in (s, empty):
-            svg = card.render_svg(stats, theme)
-            ET.fromstring(svg)  # well-formed XML
-            assert f"{stats['total']} topics completed" in svg
-        assert "<script>" not in card.render_svg(s, theme)
-        assert "아직 완료한 고민이 없습니다" in card.render_svg(empty, theme)
+    for kind in card.KINDS:
+        for theme in card.THEMES:
+            for stats in (s, empty):
+                svg = card.render_svg(stats, theme, kind)
+                ET.fromstring(svg)  # well-formed XML
+                assert f"{stats['total']} topics completed" in svg
+            assert "<script>" not in card.render_svg(s, theme, kind)
+            assert "아직 완료한 고민이 없습니다" in card.render_svg(empty, theme, kind)
+    assert "두 번째" in card.render_svg(s, "dark") and "분야" in card.render_svg(s, "dark")
+    compact = card.render_svg(s, "dark", "compact")
+    assert "분야" in compact and "두 번째" not in compact and "최근 고민" not in compact
+    recent = card.render_svg(s, "dark", "recent")
+    assert "두 번째" in recent and "분야" not in recent and "<rect x=\"185\"" not in recent
+    assert "완료 2개" in recent and "주 연속" not in recent
+
+
+def test_card_file_names():
+    assert card.card_file("full", "dark") == "card-dark.svg"  # used by existing profile snippets
+    assert card.card_file("compact", "nord") == "card-compact-nord.svg"
+
+
+def test_badges():
+    s = card.summarize(ITEMS, WED)
+    b = card.badges(s, ["database", "network", "testing"])
+    assert set(b) == {"badge-total.json", "badge-streak.json", "badge-database.json", "badge-network.json", "badge-testing.json"}
+    assert all(v["schemaVersion"] == 1 and v["color"] == "20C997" for v in b.values())
+    assert b["badge-total.json"]["message"] == "2"
+    assert b["badge-streak.json"]["message"] == "1주"
+    assert b["badge-testing.json"]["message"] == "0"  # no completions yet, still a stable URL
+
+
+def test_gallery():
+    cats = ["database", "network"]
+    md = card.gallery("o/r", cats)
+    for kind in card.KINDS:
+        for theme in card.THEMES:
+            name = card.card_file(kind, theme)
+            assert f'src="stats/{name}"' in md  # relative preview renders on GitHub
+            assert f"https://raw.githubusercontent.com/o/r/main/stats/{name}" in md  # absolute URL to copy
+    encoded = "https%3A%2F%2Fraw.githubusercontent.com%2Fo%2Fr%2Fmain%2Fstats%2Fbadge-total.json"
+    for style in card.STYLES:
+        assert f"endpoint?url={encoded}&style={style}" in md
+    assert "badge-network.json" in md and md.count("```") % 2 == 0
+    assert "<owner>/<repo>" in card.gallery(card.PLACEHOLDER_REPO, cats)
+
+
+def test_repo_slug():
+    saved = card.os.environ.get("GITHUB_REPOSITORY")
+    try:
+        card.os.environ["GITHUB_REPOSITORY"] = "someone/journal"
+        assert card.repo_slug() == "someone/journal"
+    finally:
+        if saved is None:
+            card.os.environ.pop("GITHUB_REPOSITORY", None)
+        else:
+            card.os.environ["GITHUB_REPOSITORY"] = saved
 
 
 if __name__ == "__main__":

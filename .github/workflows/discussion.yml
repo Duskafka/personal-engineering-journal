@@ -76,5 +76,5 @@ jobs:
           python3 scripts/card.py
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add topics/ stats/
+          git add topics/ stats/ BADGES.md
           git diff --cached --quiet || { git commit -m "archive: discussion of #$NUMBER"; git push; }
