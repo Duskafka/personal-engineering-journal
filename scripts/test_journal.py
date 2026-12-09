@@ -11,8 +11,12 @@ VALID = {
     "labels": ["distributed-systems", "database"],
     "difficulty": "중급",
     "background": "배경",
+    "situation": "상황",
+    "constraints": ["트래픽: 평소의 8배", "지연: p99 500ms"],
+    "options": ["선택지 1", "선택지 2"],
+    "terms": ["멱등성(idempotency): 여러 번 해도 결과가 같음", "콜론 없는 용어"],
     "perspectives": ["관점 1", "관점 2"],
-    "context": "맥락",
+    "starter": "시작\n질문",
     "slug": "When Cache Invalidation?",
 }
 
@@ -42,8 +46,14 @@ def test_parse_topic():
     for field in journal.FIELDS:
         assert raises(parse, {k: v for k, v in VALID.items() if k != field})
     assert raises(parse, {**VALID, "perspectives": ["only one"]})
+    assert raises(parse, {**VALID, "constraints": ["a"]})
+    assert raises(parse, {**VALID, "constraints": ["a", "b", "c", "d"]})
+    assert raises(parse, {**VALID, "options": ["a", " "]})
+    assert raises(parse, {**VALID, "terms": ["a"] * 5})
+    assert raises(parse, {**VALID, "terms": "a: b"})
     assert raises(parse, {**VALID, "difficulty": "어려움"})
-    assert raises(parse, {**VALID, "context": "  "})
+    assert raises(parse, {**VALID, "situation": "  "})
+    assert raises(parse, {**VALID, "starter": ""})
 
 
 def test_labels():
@@ -78,9 +88,13 @@ def test_render_and_recent_titles():
     assert "- 분야: distributed-systems, database" in md
     assert "# 캐시 무효화는 언제 포기해야 하는가?" in md
     assert "- 관점 2" in md
+    order = ["## 고민 배경", "## 실무 맥락", "## 비교할 선택지", "## 핵심 용어", "## 생각해 볼 관점", "## 첫 댓글"]
+    assert [md.index(h) for h in order] == sorted(md.index(h) for h in order)
+    assert "## 실무 맥락\n\n상황\n\n- 트래픽: 평소의 8배\n- 지연: p99 500ms\n" in md
+    assert "- **멱등성(idempotency)**: 여러 번 해도 결과가 같음\n- 콜론 없는 용어\n" in md
     body = journal.issue_body(md, "topics/2026/12/2026-12-08-x.md", "gemini/gemini-3.8-flash")
     assert not body.startswith("---")
-    sig = "- 관점 2\n\n## 실무 맥락\n\n맥락\n\n<sub>— `gemini/gemini-3.8-flash`</sub>\n\n---\n\n**진행 방법**"
+    sig = "아래 질문부터 답한다.\n\n> 시작 질문\n\n<sub>— `gemini/gemini-3.8-flash`</sub>\n\n---\n\n**진행 방법**"
     assert sig in body  # signature right under the topic, blank line before the divider
     assert journal.extract_path(body) == "topics/2026/12/2026-12-08-x.md"
     with tempfile.TemporaryDirectory() as d:

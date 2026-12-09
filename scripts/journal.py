@@ -42,8 +42,10 @@ RETRY_DELAY = 10
 COPILOT_PKG = "@github/copilot@1.0.121"  # pinned: bump deliberately after checking the changelog
 COPILOT_TIMEOUT = 300
 
-FIELDS = ("title", "labels", "difficulty", "background", "perspectives", "context", "slug")
-TEXT_FIELDS = ("title", "difficulty", "background", "context", "slug")
+FIELDS = ("title", "labels", "difficulty", "background", "situation", "constraints", "options", "terms",
+          "perspectives", "starter", "slug")
+TEXT_FIELDS = ("title", "difficulty", "background", "situation", "starter", "slug")
+LIST_FIELDS = {"constraints": (2, 3), "options": (2, 4), "terms": (2, 4), "perspectives": (2, 4)}  # (min, max) items
 DIFFICULTIES = ("초급", "중급", "고급")
 CATEGORY_NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")  # safe as a GitHub label and a shell argument
 MAX_LABELS = 3
@@ -303,9 +305,10 @@ def parse_topic(text, primary, allowed):
         if not isinstance(t[f], str) or not t[f].strip():
             raise ValueError(f"empty field: {f}")
     t["labels"] = pick_labels(t["labels"], primary, allowed)
-    p = t["perspectives"]
-    if not isinstance(p, list) or not 2 <= len(p) <= 4 or not all(isinstance(x, str) and x.strip() for x in p):
-        raise ValueError("perspectives must be 2-4 non-empty strings")
+    for f, (lo, hi) in LIST_FIELDS.items():
+        xs = t[f]
+        if not isinstance(xs, list) or not lo <= len(xs) <= hi or not all(isinstance(x, str) and x.strip() for x in xs):
+            raise ValueError(f"{f} must be {lo}-{hi} non-empty strings")
     if t["difficulty"] not in DIFFICULTIES:
         raise ValueError(f"bad difficulty: {t['difficulty']}")
     t["title"] = " ".join(t["title"].split())  # single line: used as Issue title and output value
@@ -316,8 +319,17 @@ def slugify(s):
     return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")[:60].strip("-") or "topic"
 
 
+def bullets(xs):
+    return "\n".join(f"- {x.strip()}" for x in xs)
+
+
+def term_line(x):
+    """'멱등성(idempotency): 뜻' -> '**멱등성(idempotency)**: 뜻'. No colon: left as is."""
+    name, sep, rest = x.strip().partition(":")
+    return f"**{name.strip()}**: {rest.strip()}" if sep and name.strip() else x.strip()
+
+
 def render(t, day, model):
-    perspectives = "\n".join(f"- {x.strip()}" for x in t["perspectives"])
     return (
         "---\n"
         f"date: {day}\n"
@@ -331,8 +343,14 @@ def render(t, day, model):
         f"- 분야: {', '.join(t['labels'])}\n"
         f"- 난이도: {t['difficulty']}\n\n"
         f"## 고민 배경\n\n{t['background'].strip()}\n\n"
-        f"## 생각해 볼 관점\n\n{perspectives}\n\n"
-        f"## 실무 맥락\n\n{t['context'].strip()}\n"
+        f"## 실무 맥락\n\n{t['situation'].strip()}\n\n{bullets(t['constraints'])}\n\n"
+        f"## 비교할 선택지\n\n{bullets(t['options'])}\n\n"
+        f"## 핵심 용어\n\n{bullets(term_line(x) for x in t['terms'])}\n\n"
+        f"## 생각해 볼 관점\n\n{bullets(t['perspectives'])}\n\n"
+        "## 첫 댓글\n\n"
+        "관점을 모두 답할 필요는 없다. 하나만 골라 내 입장과 근거를 쓴다. "
+        "어디서 시작할지 모르겠다면 아래 질문부터 답한다.\n\n"
+        f"> {' '.join(t['starter'].split())}\n"
     )
 
 
@@ -369,7 +387,7 @@ def issue_body(md, rel_path, model):
     return (
         f"{strip_frontmatter(md).rstrip()}{signature(model)}\n---\n\n"
         "**진행 방법**\n"
-        "1. 첫 댓글에 토론 전 나의 생각을 적는다.\n"
+        "1. 위 '첫 댓글' 안내대로 토론 전 나의 생각을 적는다.\n"
         "2. 댓글을 달 때마다 AI가 반론과 후속 질문을 단다. 토론 중에는 결론을 대신 내리지 않는다.\n"
         "3. 충분히 깊어지면 AI가 마무리를 제안한다. 댓글 맨 앞에 `/end`를 쓰면 결론이 정리되고 Issue가 닫힌다. "
         "직접 Close해도 토론 전체가 기록 파일에 정리된다.\n\n"
