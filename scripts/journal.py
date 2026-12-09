@@ -44,8 +44,21 @@ COPILOT_PKG = "@github/copilot@1.0.121"  # pinned: bump deliberately after check
 COPILOT_TIMEOUT = 300
 
 FIELDS = ("title", "labels", "difficulty", "background", "situation", "constraints", "options", "terms",
-          "perspectives", "starter", "slug")
-TEXT_FIELDS = ("title", "difficulty", "background", "situation", "starter", "slug")
+          "perspectives", "slug")
+TEXT_FIELDS = ("title", "difficulty", "background", "situation", "slug")
+# Fixed, not AI-written: the opening question must always be easy, and the blanks map to 입장·근거·조건.
+FIRST_COMMENT = (
+    "## 첫 댓글\n\n"
+    "관점을 모두 답할 필요는 없다. 하나만 골라 내 입장과 근거를 쓴다. "
+    "어디서 시작할지 모르겠다면 아래 질문부터 답한다.\n\n"
+    "> 지금 직관으로 고른다면 위 '비교할 선택지' 중 무엇인가? 이유 하나만 써 보자.\n\n"
+    "답 형식 (선택 사항, 복사해서 채우기):\n\n"
+    "```\n"
+    "나는 ___를 고르겠다.\n"
+    "이유: ___\n"
+    "단, ___라면 다르게 고를 것 같다.\n"
+    "```\n"
+)
 # (min, max) items per difficulty. The single source: cmd_topic writes these counts into the request.
 DIFFICULTY_COUNTS = {
     "초급": {"constraints": (2, 2), "options": (2, 2), "perspectives": (2, 2)},
@@ -377,10 +390,7 @@ def render(t, day, model):
         f"## 비교할 선택지\n\n{bullets(t['options'])}\n\n"
         f"## 핵심 용어\n\n{bullets(term_line(x) for x in t['terms'])}\n\n"
         f"## 생각해 볼 관점\n\n{bullets(t['perspectives'])}\n\n"
-        "## 첫 댓글\n\n"
-        "관점을 모두 답할 필요는 없다. 하나만 골라 내 입장과 근거를 쓴다. "
-        "어디서 시작할지 모르겠다면 아래 질문부터 답한다.\n\n"
-        f"> {' '.join(t['starter'].split())}\n"
+        f"{FIRST_COMMENT}"
     )
 
 

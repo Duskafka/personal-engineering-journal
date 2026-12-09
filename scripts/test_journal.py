@@ -16,7 +16,6 @@ VALID = {
     "options": ["선택지 1", "선택지 2"],
     "terms": ["멱등성(idempotency): 여러 번 해도 결과가 같음", "콜론 없는 용어"],
     "perspectives": ["관점 1", "관점 2", "관점 3"],  # 중급: exactly 3
-    "starter": "시작\n질문",
     "slug": "When Cache Invalidation?",
 }
 
@@ -61,7 +60,6 @@ def test_parse_topic():
     assert journal.count_text("초급") == "제약 2개, 선택지 2개, 관점 2개"
     assert journal.count_text("중급") == "제약 2~3개, 선택지 2~3개, 관점 3개"
     assert raises(parse, {**VALID, "situation": "  "})
-    assert raises(parse, {**VALID, "starter": ""})
 
 
 def test_labels():
@@ -106,7 +104,9 @@ def test_render_and_recent_titles():
     assert "- **멱등성(idempotency)**: 여러 번 해도 결과가 같음\n- 콜론 없는 용어\n" in md
     body = journal.issue_body(md, "topics/2026/12/2026-12-08-x.md", "gemini/gemini-3.8-flash")
     assert not body.startswith("---")
-    sig = "아래 질문부터 답한다.\n\n> 시작 질문\n\n<sub>— `gemini/gemini-3.8-flash`</sub>\n\n---\n\n**진행 방법**"
+    assert "> 지금 직관으로 고른다면 위 '비교할 선택지' 중 무엇인가?" in md
+    assert "```\n나는 ___를 고르겠다.\n이유: ___\n단, ___라면 다르게 고를 것 같다.\n```\n" in md
+    sig = "다르게 고를 것 같다.\n```\n\n<sub>— `gemini/gemini-3.8-flash`</sub>\n\n---\n\n**진행 방법**"
     assert sig in body  # signature right under the topic, blank line before the divider
     assert journal.extract_path(body) == "topics/2026/12/2026-12-08-x.md"
     with tempfile.TemporaryDirectory() as d:
