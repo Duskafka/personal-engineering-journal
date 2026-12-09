@@ -85,7 +85,11 @@ def test_render_and_recent_titles():
     assert md.startswith("---\ndate: 2026-12-08\n")
     assert "category: distributed-systems\nlabels: [distributed-systems, database]\n" in md
     assert 'model: "cloudflare/@cf/openai/gpt-oss-120b"\n' in md
-    assert "- 분야: distributed-systems, database" in md
+    shield = "https://img.shields.io/badge/"
+    assert (f"![분야: distributed-systems]({shield}%EB%B6%84%EC%95%BC-distributed--systems-1D76DB) "
+            f"![분야: database]({shield}%EB%B6%84%EC%95%BC-database-1D76DB) "
+            f"![난이도: 중급]({shield}%EB%82%9C%EC%9D%B4%EB%8F%84-%EC%A4%91%EA%B8%89-yellow)\n") in md
+    assert journal.badge("a", "x_y z", "red").endswith("/a-x__y%20z-red)")
     assert "# 캐시 무효화는 언제 포기해야 하는가?" in md
     assert "- 관점 2" in md
     order = ["## 고민 배경", "## 실무 맥락", "## 비교할 선택지", "## 핵심 용어", "## 생각해 볼 관점", "## 첫 댓글"]

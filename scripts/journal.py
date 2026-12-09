@@ -27,6 +27,7 @@ import urllib.error
 import urllib.request
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parent.parent
 TOPICS = ROOT / "topics"
@@ -47,6 +48,8 @@ FIELDS = ("title", "labels", "difficulty", "background", "situation", "constrain
 TEXT_FIELDS = ("title", "difficulty", "background", "situation", "starter", "slug")
 LIST_FIELDS = {"constraints": (2, 3), "options": (2, 4), "terms": (2, 4), "perspectives": (2, 4)}  # (min, max) items
 DIFFICULTIES = ("초급", "중급", "고급")
+DIFFICULTY_COLORS = {"초급": "brightgreen", "중급": "yellow", "고급": "red"}
+CATEGORY_COLOR = "1D76DB"  # same as the category labels (daily-topic.yml)
 CATEGORY_NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")  # safe as a GitHub label and a shell argument
 MAX_LABELS = 3
 MARKER = re.compile(r"<!-- file: (topics/\d{4}/\d{2}/[A-Za-z0-9_-]+\.md) -->")
@@ -329,7 +332,17 @@ def term_line(x):
     return f"**{name.strip()}**: {rest.strip()}" if sep and name.strip() else x.strip()
 
 
+def badge(label, message, color):
+    """shields.io static badge. '-' and '_' separate parts of the path, so they are doubled.
+    The alt text keeps the value readable where images are not shown (and for the AI)."""
+    def esc(s):
+        return quote(s.replace("-", "--").replace("_", "__"), safe="")
+    return f"![{label}: {message}](https://img.shields.io/badge/{esc(label)}-{esc(message)}-{color})"
+
+
 def render(t, day, model):
+    badges = [badge("분야", x, CATEGORY_COLOR) for x in t["labels"]]
+    badges.append(badge("난이도", t["difficulty"], DIFFICULTY_COLORS[t["difficulty"]]))
     return (
         "---\n"
         f"date: {day}\n"
@@ -340,8 +353,7 @@ def render(t, day, model):
         f"model: {json.dumps(model)}\n"
         "---\n\n"
         f"# {t['title']}\n\n"
-        f"- 분야: {', '.join(t['labels'])}\n"
-        f"- 난이도: {t['difficulty']}\n\n"
+        f"{' '.join(badges)}\n\n"
         f"## 고민 배경\n\n{t['background'].strip()}\n\n"
         f"## 실무 맥락\n\n{t['situation'].strip()}\n\n{bullets(t['constraints'])}\n\n"
         f"## 비교할 선택지\n\n{bullets(t['options'])}\n\n"
