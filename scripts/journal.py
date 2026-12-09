@@ -338,12 +338,10 @@ def badge(label, message, color):
     The alt text keeps the value readable where images are not shown (and for the AI)."""
     def esc(s):
         return quote(s.replace("-", "--").replace("_", "__"), safe="")
-    return f"![{label}: {message}](https://img.shields.io/badge/{esc(label)}-{esc(message)}-{color})"
+    return f"![{label}: {message}](https://img.shields.io/badge/{esc(label)}-{esc(message)}-{color}?style=flat-square)"
 
 
 def render(t, day, model):
-    badges = [badge("분야", x, CATEGORY_COLOR) for x in t["labels"]]
-    badges.append(badge("난이도", t["difficulty"], DIFFICULTY_COLORS[t["difficulty"]]))
     return (
         "---\n"
         f"date: {day}\n"
@@ -354,7 +352,8 @@ def render(t, day, model):
         f"model: {json.dumps(model)}\n"
         "---\n\n"
         f"# {t['title']}\n\n"
-        f"{' '.join(badges)}\n\n"
+        f"{badge('분야', ' · '.join(t['labels']), CATEGORY_COLOR)}\n\n"
+        f"{badge('난이도', t['difficulty'], DIFFICULTY_COLORS[t['difficulty']])}\n\n"
         f"## 고민 배경\n\n{t['background'].strip()}\n\n"
         f"## 실무 맥락\n\n{t['situation'].strip()}\n\n{bullets(t['constraints'])}\n\n"
         f"## 비교할 선택지\n\n{bullets(t['options'])}\n\n"
