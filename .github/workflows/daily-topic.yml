@@ -21,7 +21,7 @@ on:
 
 permissions:
   contents: write         # 주제 파일 커밋
-  issues: write           # 주제 Issue 생성, 요청 Issue를 주제로 변경
+  issues: write           # 주제 Issue 생성·담당자 지정, 요청 Issue를 주제로 변경
   copilot-requests: write # Copilot CLI (GITHUB_TOKEN 인증)
 
 jobs:
@@ -90,6 +90,7 @@ jobs:
           ISSUE_BODY: ${{ steps.topic.outputs.issue_body }}
           LABELS: ${{ steps.topic.outputs.labels }} # topic,<category>,... (validated against config.json)
           NUMBER: ${{ github.event.issue.number }}  # 요청 Issue일 때만 값이 있음
+          OWNER: ${{ github.repository_owner }}     # 주제 Issue 담당자
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
@@ -103,9 +104,9 @@ jobs:
           done
           if [ -n "$NUMBER" ]; then
             # 요청 Issue를 그대로 주제 Issue로 바꾼다
-            gh issue edit "$NUMBER" --title "$TITLE" --body-file "$ISSUE_BODY" --add-label "$LABELS" --remove-label request
+            gh issue edit "$NUMBER" --title "$TITLE" --body-file "$ISSUE_BODY" --add-label "$LABELS" --remove-label request --add-assignee "$OWNER"
           else
-            gh issue create --title "$TITLE" --label "$LABELS" --body-file "$ISSUE_BODY"
+            gh issue create --title "$TITLE" --label "$LABELS" --body-file "$ISSUE_BODY" --assignee "$OWNER"
           fi
 
       # 주제를 만들지 않은 예약 실행(요일 제외, 밀린 주제, 오늘 이미 있음)에도 주 연속 기록이 맞도록 카드만 갱신
