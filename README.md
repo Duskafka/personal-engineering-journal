@@ -2,7 +2,7 @@
 
 개발자로서 마주하는 기술적 질문을 매일 하나씩 고민하고, 그 사고 과정을 공개적으로 기록하는 저장소입니다.
 
-매일 아침 AI가 정답이 하나로 정해지지 않는 기술 질문을 GitHub Issue로 던집니다. 저는 Issue 댓글로 생각을 쓰고, AI는 결론 대신 반론과 후속 질문만 돌려줍니다. 충분히 깊어지면 `/end`로 결론을 정리하고, 토론 전체가 `topics/` 아래 Markdown 파일로 정리되어 커밋됩니다.
+매일 아침 AI가 정답이 하나로 정해지지 않는 기술 질문을 GitHub Issue로 던집니다. 저는 Issue 댓글로 생각을 쓰고, AI는 결론 대신 반론과 후속 질문만 돌려줍니다. 충분히 깊어지면 Issue를 Close해 결론을 정리하고, 토론 전체가 `topics/` 아래 Markdown 파일로 정리되어 커밋됩니다.
 
 - 진행 중인 고민: [`topic` 라벨이 붙은 열린 Issue](../../issues?q=is%3Aissue+label%3Atopic+is%3Aopen)
 - 분야별 보기: [Labels](../../labels)에서 `database`, `distributed-systems` 같은 분야 라벨을 고르면 해당 분야의 고민만 모아 볼 수 있습니다.
@@ -24,15 +24,16 @@
   └─ discussion.yml (reply)
        └─ AI가 반론·후속 질문으로 답글 (결론은 내지 않음, 논증 진행도는 답글에 보이지 않게 판단)
           댓글 맨 앞 /hint, /deeper, /example, /interview로 답글 방식 변경
-          기준(wrap_up)을 채우면 /end로 마무리하라고 제안
+          기준(wrap_up)을 채우면 Close로 마무리해도 된다고 제안
 
 내가 댓글 맨 앞에 /end (또는 /end 내 결론)
   └─ discussion.yml (conclude)
        └─ 결론 정리 댓글 → Issue Close → 주제 파일에 "결론"과 "토론 기록" 섹션 커밋
 
-내가 Issue를 직접 Close
+내가 Issue를 Close (Close as completed, 또는 Close with comment)
   └─ discussion.yml (archive)
-       └─ 토론 전체를 주제 파일의 "토론 기록" 섹션으로 커밋
+       └─ 결론 정리 댓글 (Close with comment의 댓글은 내 결론 문장) → "결론"과 "토론 기록" 섹션 커밋
+          Close as not planned면 결론 없이 "토론 기록"만 커밋
 
 AI 호출은 config.json의 provider_order 순서대로 시도 (기본값)
   Copilot CLI → Gemini → Groq → Cloudflare Workers AI
@@ -93,10 +94,10 @@ git push -u origin main
 1. **Issue 확인.** 아침에 새 Issue 알림이 옵니다.
 2. **토론 전 생각 쓰기.** 첫 댓글에 찾아보기 전 지금 아는 것만으로 내 생각을 씁니다.
 3. **반론에 답하기.** AI가 반례와 후속 질문으로 답합니다. 반박하거나, 조사한 내용과 참고 자료를 댓글로 이어 씁니다.
-4. **`/end`로 마무리.** 기준을 채우면 AI가 "충분히 깊어졌습니다"라고 마무리를 제안합니다. 댓글 맨 앞에 `/end`를 쓰면 결론이 정리되고 Issue가 닫힙니다. 기준을 채우기 전이라도 언제든 `/end`로 끝낼 수 있습니다.
+4. **Close로 마무리.** 기준을 채우면 AI가 "어느 정도 정리가 됐습니다"라고 마무리를 제안합니다. Issue를 Close하면 결론이 정리되어 댓글로 달립니다. 결론 문장을 직접 쓰려면 댓글창에 쓰고 `Close with comment`를 누릅니다. 댓글 맨 앞에 `/end`(또는 `/end 내 결론`)를 써도 같습니다. 기준을 채우기 전이라도 언제든 마무리할 수 있습니다.
 5. **기록 확인.** 1~2분 뒤 해당 주제 파일에 `## 결론`과 `## 토론 기록` 섹션이 커밋됩니다.
 
-하루에 끝내지 않아도 됩니다. Issue를 열어 둔 채 며칠에 걸쳐 이어가도 됩니다. `/end` 없이 Issue를 직접 Close해도 토론 기록은 정리됩니다(결론 섹션만 없음). 다시 열었다가 닫으면 기록이 최신 내용으로 다시 정리됩니다.
+하루에 끝내지 않아도 됩니다. Issue를 열어 둔 채 며칠에 걸쳐 이어가도 됩니다. `Close as not planned`로 닫으면 결론 없이 토론 기록만 정리됩니다. 다시 열었다가 닫으면 기록이 최신 내용으로 다시 정리됩니다. 결론은 마지막 결론 뒤에 내 댓글이 새로 있을 때만 다시 정리합니다.
 
 **논증 진행도.** AI는 답글을 쓸 때마다 지금까지 내 댓글이 아래 5가지를 채웠는지 판단합니다. 판단 결과는 답글에 보이지 않고, 마무리를 제안할지 정하는 데만 씁니다. 후속 질문은 아직 채우지 못한 항목을 우선 겨냥합니다. 논증 이론(Toulmin 모델: 주장·근거·반박·한정)에 대안 비교와 입장 정리를 더한 기준입니다. 한 번 채운 항목은 다시 비지 않습니다.
 
@@ -110,18 +111,19 @@ git push -u origin main
 
 마무리 제안 기준은 **내 댓글 3개 이상 + 5개 중 4개 이상**이고, `config.json`의 `wrap_up`에서 바꿉니다. 횟수만 세면 얕은 댓글도 통과하고, AI 판단만 쓰면 한 번의 오판에 좌우되므로 둘을 함께 씁니다. 판정은 AI가 하므로 참고용입니다. AI가 진행도 형식을 지키지 않으면 그 답글에서는 판정을 건너뜁니다.
 
-**`/end`와 결론.** 결론은 Issue 댓글로 달리고, 주제 파일의 `## 결론` 섹션과 [주제 색인](topics/README.md)의 `결론` 칸에 남습니다.
+**마무리와 결론.** 결론은 Issue 댓글로 달리고, 주제 파일의 `## 결론` 섹션과 [주제 색인](topics/README.md)의 `결론` 칸에 남습니다.
 
 | 쓰는 법 | 결론 문장 | 나머지 |
 |---|---|---|
-| `/end` | AI가 내 댓글에서 내 최종 입장을 1~2문장으로 정리 | 근거, 적용 조건과 한계, 처음과 달라진 점 (모두 내 댓글에서만), AI 보충: 놓친 관점과 남은 질문 |
-| `/end 나는 X라고 본다` | 내가 쓴 문장을 그대로 사용 | 위와 같음 |
+| Close 또는 `/end` | AI가 내 댓글에서 내 최종 입장을 1~2문장으로 정리 | 근거, 적용 조건과 한계, 처음과 달라진 점 (모두 내 댓글에서만), AI 보충: 놓친 관점과 남은 질문 |
+| `Close with comment`(댓글: 나는 X라고 본다) 또는 `/end 나는 X라고 본다` | 내가 쓴 문장을 그대로 사용 | 위와 같음 |
 
 - 토론 중 답글은 결론을 주지 않습니다. AI 의견은 결론의 "AI 보충"에만 들어갑니다.
 - 내 댓글에서 다루지 않은 항목은 "토론에서 다루지 않음"으로 남습니다.
-- 결론이 마음에 들지 않으면 Issue를 Reopen하고 댓글을 더 단 뒤 다시 `/end`를 씁니다. 가장 최근 결론으로 기록이 다시 정리됩니다.
+- 결론이 마음에 들지 않으면 Issue를 Reopen하고 댓글을 더 단 뒤 다시 Close합니다(`/end`도 됨). 새 댓글 없이 다시 닫으면 결론은 그대로 둡니다.
+- 소유자가 `Close as completed`로 닫을 때만 결론을 정리합니다. 결론 정리가 실패해도 기록은 저장되고, Issue에 실패 안내 댓글이 달립니다. 가장 최근 결론으로 기록이 다시 정리됩니다.
 
-**댓글 명령어.** 댓글 맨 앞에 명령어를 쓰면 그 댓글에 대한 AI 답글만 방식이 바뀝니다. 명령어 뒤에 내 생각을 이어 써도 되고, 명령어만 써도 됩니다. 어느 명령어도 결론은 주지 않습니다. 마무리 명령어 `/end`는 위에서 설명했습니다.
+**댓글 명령어.** 댓글 맨 앞에 명령어를 쓰면 그 댓글에 대한 AI 답글만 방식이 바뀝니다. 명령어 뒤에 내 생각을 이어 써도 되고, 명령어만 써도 됩니다. 어느 명령어도 결론은 주지 않습니다. 마무리(Close, `/end`)는 위에서 설명했습니다.
 
 | 명령어 | AI 답글 | 예시 |
 |---|---|---|
@@ -174,7 +176,7 @@ git push -u origin main
 | 관심 분야 | `config.json` → `categories` | 영어 소문자 kebab-case로 추가·삭제. 예: `message-queue`. 이 이름이 그대로 Issue 라벨이 되고, 처음 쓰일 때 라벨이 자동 생성됩니다. **`.github/ISSUE_TEMPLATE/topic-request.yml`의 분야 목록도 같이 바꿉니다** (`scripts/test_journal.py`가 둘이 다르면 알려 줌) |
 | 주제 받는 요일 | `config.json` → `topic_days` | `mon` `tue` `wed` `thu` `fri` `sat` `sun` 중 고름. 예: 평일만 `["mon", "tue", "wed", "thu", "fri"]`. 지우면 매일 |
 | 밀린 주제 제한 | `config.json` → `max_open_topics` | 열린 topic Issue가 이 수 이상이면 예약 실행이 새 주제를 만들지 않음. 기본 `3`, `0`이면 제한 없음 |
-| 마무리 제안 기준 | `config.json` → `wrap_up` | `min_comments`(내 댓글 수, 기본 `3`, 1 이상)와 `min_checks`(논증 진행 항목 수, 기본 `4`, 1~5)를 모두 채우면 AI가 `/end`를 제안. `/end` 자체는 언제든 쓸 수 있음 |
+| 마무리 제안 기준 | `config.json` → `wrap_up` | `min_comments`(내 댓글 수, 기본 `3`, 1 이상)와 `min_checks`(논증 진행 항목 수, 기본 `4`, 1~5)를 모두 채우면 AI가 마무리를 제안. Close와 `/end`는 언제든 쓸 수 있음 |
 | 난이도 | `config.json` → `difficulty` | `초급` / `중급` / `고급` 중 하나. 예약 실행의 기본값입니다. 아래 [난이도 기준](#난이도-기준) 참고 |
 | AI 순서 | `config.json` → `provider_order` | 쓸 provider 이름을 우선순위대로 나열. 아래 "AI provider" 참고 |
 | AI 실패 시 동작 | `config.json` → `provider_mode` | `fallback`(다음 provider로) / `single`(그대로 실패) |
@@ -340,7 +342,7 @@ Close해서 기록까지 정리된 주제를 모아 카드와 배지로 만듭�
 
 - 맨 위 요약: 완료 · 진행 중 · 주 연속 · 내 댓글 · 평균 토론 턴
 - 분야(대표 라벨)별 표, `config.json`의 분야 순서. 설정에서 뺀 분야의 주제는 맨 아래에 남습니다.
-- 각 줄: 날짜 · 주제(파일 링크) · 난이도 · 상태(`완료 MM-DD` 또는 `진행 중`) · 내 댓글 수 (진행 중이면 `-`) · 결론 첫 줄 (60자까지, `/end`로 마무리하지 않았으면 `-`)
+- 각 줄: 날짜 · 주제(파일 링크) · 난이도 · 상태(`완료 MM-DD` 또는 `진행 중`) · 내 댓글 수 (진행 중이면 `-`) · 결론 첫 줄 (60자까지, 결론 없이 닫았으면 `-`)
 
 #### 웹 페이지 (GitHub Pages)
 
@@ -400,9 +402,10 @@ GEMINI_API_KEY="<키>" python scripts/journal.py topic
 | `copilot: exit ...` | GitHub 계정의 Copilot 활성화 여부와 남은 사용량 확인 |
 | `Unknown category` | 수동 입력한 `category`가 `config.json`에 없음 |
 | 댓글에 답글이 안 옴 | 저장소 소유자 계정으로 댓글을 달았는지, Issue에 `topic` 라벨이 있는지, Issue가 열려 있는지 확인 |
-| 마무리 제안이 안 뜸 | 내 댓글이 `wrap_up.min_comments`개 미만이거나 진행도가 기준 미달. 진행도는 AI 답글에 숨은 `<!-- progress: 11010 -->`(댓글 `Edit` 화면에서 보임, 1이 채운 항목)로 확인. 기준과 상관없이 `/end`는 언제든 쓸 수 있음 |
+| 마무리 제안이 안 뜸 | 내 댓글이 `wrap_up.min_comments`개 미만이거나 진행도가 기준 미달. 진행도는 AI 답글에 숨은 `<!-- progress: 11010 -->`(댓글 `Edit` 화면에서 보임, 1이 채운 항목)로 확인. 기준과 상관없이 Close나 `/end`로 언제든 마무리할 수 있음 |
+| Close했는데 결론이 안 달림 | 소유자 계정으로 `Close as completed`로 닫았는지, 마지막 결론 뒤에 내 댓글이 있는지 확인. `Actions` 탭의 `Discussion` 실행에서 `archive` 작업 로그 확인 |
 | `/end`를 썼는데 안 닫힘 | 댓글 **맨 앞**에 썼는지 확인. `Actions` 탭의 `Discussion` 실행에서 `conclude` 작업 로그 확인. 실패하면 Issue에 실패 안내 댓글이 달립니다 |
-| `No valid conclusion returned` | AI가 두 번 모두 결론 형식(JSON)을 지키지 않음. Issue는 열린 채로 남으므로 다시 `/end`를 쓰거나 직접 Close |
+| `No valid conclusion returned` | AI가 두 번 모두 결론 형식(JSON)을 지키지 않음. `/end`였으면 Issue가 열린 채로 남으므로 다시 `/end`를 쓰거나 Close. Close였으면 Reopen 후 다시 Close |
 | `wrap_up needs ...` | `config.json`의 `wrap_up` 값 범위 확인 (`min_comments` 1 이상, `min_checks` 1~5) |
 | push 실패 | 브랜치 보호 규칙이 봇 커밋을 막는지 확인 |
 | 프로필 카드가 안 바뀜 | 이미지 캐시 때문에 몇 분 기다림. `stats/` 커밋이 있는지 확인 |
@@ -445,7 +448,7 @@ GEMINI_API_KEY="<키>" python scripts/journal.py topic
 ```text
 .github/workflows/
 ├── daily-topic.yml     # 예약·수동·Issue 요청으로 주제 생성
-├── discussion.yml      # 댓글 답글, /end 결론 정리, Close 시 기록 정리
+├── discussion.yml      # 댓글 답글, /end·Close 시 결론과 기록 정리
 ├── setup.yml           # 템플릿 복사본 초기화 (한 번)
 └── release.yml         # v* 태그 push 시 GitHub Release 생성
 .github/ISSUE_TEMPLATE/
@@ -461,7 +464,7 @@ scripts/
 prompts/
 ├── topic-generator.md  # 주제 생성 프롬프트
 ├── discussion.md       # 토론 상대 프롬프트 (논증 진행도 포함)
-├── conclusion.md       # /end 결론 정리 프롬프트
+├── conclusion.md       # 마무리(Close, /end) 결론 정리 프롬프트
 └── commands/           # 댓글 명령어 (/hint 등), 파일 하나가 명령어 하나
 config.json             # 관심 분야(영어, Issue 라벨로 사용), 난이도, 요일·밀린 주제 제한, AI provider 순서·모드
 topics/                 # 생성된 주제와 토론 기록

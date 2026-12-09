@@ -66,6 +66,7 @@ CHECKS = ("주장", "반례", "조건", "대안", "입장")  # 주장·근거, �
 PROGRESS_LINE = re.compile(r"^[\s*_>-]*진행도[\s*_]*[:：](.*)$")
 PROGRESS_MARK = re.compile(r"<!-- progress: ([01]{5}) -->")
 DONE_PREFIX = "완료: "
+CLOSE_COMMENT_SECONDS = 10  # 'Close with comment' posts the comment, then closes within a second or two
 RECENT_LIMIT = 30
 
 
@@ -391,7 +392,8 @@ def command_help():
     cmds = load_commands()
     items = " · ".join(f"`/{name}` {text.splitlines()[0].lstrip('# ').strip()}" for name, text in cmds.items())
     line = f"**댓글 명령어** (댓글 맨 앞에 쓰면 그 답글만 바뀜): {items}\n\n" if cmds else ""
-    return line + f"**마무리**: `/{END}` 결론을 정리하고 Issue를 닫음. `/{END} 내 결론`처럼 쓰면 그 문장이 결론이 됨\n\n"
+    return line + ("**마무리**: Issue를 Close하면 결론을 정리해 댓글로 닮. 'Close with comment'로 쓴 댓글은 그대로 결론이 됨. "
+                   f"댓글 맨 앞 `/{END}`(또는 `/{END} 내 결론`)도 같음. 'Close as not planned'는 결론 없이 기록만 남김\n\n")
 
 
 def issue_body(md, rel_path, model):
@@ -401,8 +403,8 @@ def issue_body(md, rel_path, model):
         "**진행 방법**\n"
         "1. 위 '첫 댓글' 안내대로 토론 전 나의 생각을 적는다.\n"
         "2. 댓글을 달 때마다 AI가 반론과 후속 질문을 단다. 토론 중에는 결론을 대신 내리지 않는다.\n"
-        "3. 충분히 깊어지면 AI가 마무리를 제안한다. 댓글 맨 앞에 `/end`를 쓰면 결론이 정리되고 Issue가 닫힌다. "
-        "직접 Close해도 토론 전체가 기록 파일에 정리된다.\n\n"
+        "3. 충분히 깊어지면 AI가 마무리를 제안한다. Issue를 Close하면 결론이 댓글로 정리되고 "
+        "토론 전체가 기록 파일에 남는다.\n\n"
         f"{command_help()}"
         f"<!-- file: {rel_path} -->\n"
     )
@@ -572,8 +574,9 @@ def progress_block(checked, my_comments, rule):
     bits = "".join("1" if k in checked else "0" for k in CHECKS)
     out = f"\n\n<!-- progress: {bits} -->"
     if my_comments >= min_comments and len(checked) >= min_checks:
-        out += (f"\n\n> 충분히 깊어졌습니다. 댓글 맨 앞에 `/{END}`를 쓰면 결론을 정리하고 Issue를 닫습니다. "
-                f"`/{END}` 뒤에 내 결론을 쓰면 그 문장이 결론이 됩니다. 더 이어가도 됩니다.")
+        out += ("\n\n> 어느 정도 정리가 됐습니다. 이쯤에서 마무리해도 좋습니다. "
+                "Issue를 Close하면 지금까지의 토론으로 결론을 정리합니다. "
+                "결론을 직접 쓰려면 댓글창에 쓰고 'Close with comment'를 누르세요. 더 이어가도 됩니다.")
     return out
 
 
@@ -661,13 +664,8 @@ def render_conclusion(c, mine, model):
     )
 
 
-def cmd_conclude(thread_path, out_path):
-    thread = json.loads(Path(thread_path).read_text(encoding="utf-8"))
-    owner = os.environ["OWNER"]
-    mine = end_text(latest_mine(thread, owner))
-    if mine is None:
-        print(f"Latest comment is not /{END}, nothing to do")
-        return
+def write_conclusion(thread, owner, mine, out_path):
+    """Ask the AI for the conclusion and write the comment. mine: my own conclusion sentence, or ''."""
     try:
         providers, mode = load_providers(load_config())
     except ValueError as e:
@@ -688,8 +686,47 @@ def cmd_conclude(thread_path, out_path):
         except ValueError as e:
             print(f"Invalid conclusion from {model}: {e}", file=sys.stderr)
     else:
-        sys.exit("No valid conclusion returned; Issue left open")
+        sys.exit("No valid conclusion returned")
     Path(out_path).write_text(render_conclusion(c, mine, model), encoding="utf-8")
+
+
+def cmd_conclude(thread_path, out_path):
+    thread = json.loads(Path(thread_path).read_text(encoding="utf-8"))
+    owner = os.environ["OWNER"]
+    mine = end_text(latest_mine(thread, owner))
+    if mine is None:
+        print(f"Latest comment is not /{END}, nothing to do")
+        return
+    write_conclusion(thread, owner, mine, out_path)
+
+
+def close_comment(thread, owner):
+    """Text written with 'Close with comment': the last comment is mine and lands right before closedAt.
+    ponytail: a time window; a normal comment followed by Close within the window is taken as the conclusion too."""
+    comments = thread.get("comments", [])
+    if not comments or not thread.get("closedAt"):
+        return ""
+    last = comments[-1]
+    if (last.get("author") or {}).get("login") != owner:
+        return ""
+    gap = (to_kst(thread["closedAt"]) - to_kst(last["createdAt"])).total_seconds()
+    return last["body"].strip() if 0 <= gap <= CLOSE_COMMENT_SECONDS else ""
+
+
+def cmd_closed(thread_path, out_path):
+    """The owner closed the Issue as completed: write a conclusion unless there is nothing new to conclude."""
+    thread = json.loads(Path(thread_path).read_text(encoding="utf-8"))
+    owner = os.environ["OWNER"]
+    comments = list(thread_comments(thread, owner))
+    if end_text(latest_mine(thread, owner)) is not None:
+        print(f"Latest comment is /{END}, the conclude job handles it")
+        return
+    last_concl = max((i for i, (login, c) in enumerate(comments) if is_bot(login) and CONCLUSION_MARK in c["body"]),
+                     default=-1)
+    if not any(not is_bot(login) and end_text(c["body"]) != "" for login, c in comments[last_concl + 1:]):
+        print("No comment of mine since the last conclusion, nothing to conclude")
+        return
+    write_conclusion(thread, owner, close_comment(thread, owner), out_path)
 
 
 def extract_path(body):
@@ -736,7 +773,7 @@ def cmd_archive(thread_path):
 
 if __name__ == "__main__":
     cmds = {"topic": cmd_topic, "request": cmd_request, "reply": cmd_reply, "conclude": cmd_conclude,
-            "archive": cmd_archive}
+            "closed": cmd_closed, "archive": cmd_archive}
     if len(sys.argv) < 2 or sys.argv[1] not in cmds:
         sys.exit(__doc__)
     cmds[sys.argv[1]](*sys.argv[2:])

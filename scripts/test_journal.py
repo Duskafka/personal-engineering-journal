@@ -385,10 +385,11 @@ def test_progress():
     rule = (3, 4)
     four = {"주장", "반례", "조건", "대안"}
     block = journal.progress_block(four, 3, rule)
-    assert block.startswith("\n\n<!-- progress: 11110 -->") and "`/end`" in block
+    assert block.startswith("\n\n<!-- progress: 11110 -->") and "Close하면" in block
+    assert "/end" not in block  # a signal to wrap up, not an instruction to type a command
     assert "논증 진행" not in block and "☑" not in block  # the checklist is never shown
-    assert "`/end`" not in journal.progress_block(four, 2, rule)  # too few of my comments
-    assert "`/end`" not in journal.progress_block({"주장", "반례", "조건"}, 9, rule)  # too few checks
+    assert "Close" not in journal.progress_block(four, 2, rule)  # too few of my comments
+    assert "Close" not in journal.progress_block({"주장", "반례", "조건"}, 9, rule)  # too few checks
 
     thread = {**THREAD, "comments": [
         {"author": {"login": "github-actions"}, "body": f"a{journal.progress_block({'입장'}, 1, rule)}"},
@@ -426,14 +427,14 @@ def test_reply_progress_and_end():
     assert journal.end_text("/end") == "" and journal.end_text(" /end  내 결론은 X\n") == "내 결론은 X"
     assert journal.end_text("/endpoint 설계는") is None and journal.end_text("생각 /end") is None
     assert journal.end_text(None) is None
-    assert "`/end` 결론을 정리하고" in journal.command_help()
+    assert "Close하면 결론을 정리" in journal.command_help() and "`/end`" in journal.command_help()
 
     rule_line = "반론\n진행도: 주장=O 반례=O 조건=O 대안=X 입장=X"
     earlier = comment("github-actions", "q" + journal.progress_block({"대안"}, 2, (3, 4)))
     thread = {**THREAD, "comments": [comment("me", "1"), earlier, comment("me", "2"), comment("me", "3")]}
     out = run_with_fake_chat(journal.cmd_reply, thread, [rule_line])
     assert out.startswith("반론\n\n<!-- progress: 11110 -->") and "진행도:" not in out  # 3 from AI + 대안 before
-    assert "`/end`를 쓰면" in out and out.rstrip().endswith("<sub>— `fake/m`</sub>")
+    assert "Close하면" in out and out.rstrip().endswith("<sub>— `fake/m`</sub>")
     out = run_with_fake_chat(journal.cmd_reply, thread, ["형식을 어긴 답글"])
     assert out.startswith("형식을 어긴 답글") and "progress" not in out  # progress left out, reply still posted
 
@@ -468,7 +469,32 @@ def test_conclusion():
         run_with_fake_chat(journal.cmd_conclude, thread, ["x", "y"])
         assert False, "must exit"
     except SystemExit as e:
-        assert "left open" in str(e)
+        assert "No valid conclusion" in str(e)
+
+
+def at(c, iso):
+    return {**c, "createdAt": iso}
+
+
+def test_closed():
+    closed = lambda comments: {**THREAD, "closedAt": "2026-12-08T10:00:00Z", "comments": comments}
+    run = lambda thread, answers=(): run_with_fake_chat(journal.cmd_closed, thread, list(answers))
+    ai = json.dumps(CONCLUSION)
+    early = "2026-12-08T09:00:00Z"
+    assert run(closed([])) is None  # nothing of mine to conclude
+    assert run(closed([at(comment("stranger", "x"), early)])) is None
+    assert run(closed([at(comment("me", "1"), early), at(comment("me", "/end"), early)])) is None  # conclude job
+    out = run(closed([at(comment("me", "1"), early), at(comment("github-actions", "q"), early)]), [ai])
+    assert out.startswith("## 결론\n\n캐시는") and "AI가 토론에서 정리" in out
+    # Close with comment: the comment right before closedAt is my conclusion
+    out = run(closed([at(comment("me", "1"), early), at(comment("me", "나는 X로 본다"), "2026-12-08T09:59:57Z")]), [ai])
+    assert out.startswith("## 결론\n\n나는 X로 본다\n") and "직접 작성" in out
+    out = run(closed([at(comment("me", "1"), early), at(comment("me", "그냥 댓글"), "2026-12-08T09:59:00Z")]), [ai])
+    assert "AI가 토론에서 정리" in out  # a minute before Close: an ordinary comment
+    # reopened and closed again: only conclude again when I wrote something after the last conclusion
+    concl = at(comment("github-actions", journal.render_conclusion(CONCLUSION, "", "m")), early)
+    assert run(closed([at(comment("me", "1"), early), concl])) is None
+    assert run(closed([at(comment("me", "1"), early), concl, at(comment("me", "더"), early)]), [ai])
 
 
 def test_archive_with_conclusion():
