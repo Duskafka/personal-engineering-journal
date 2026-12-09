@@ -13,7 +13,7 @@ layout: default
 
 # 주제 색인
 
-완료 2 · 진행 중 0 · 주 연속 1주 · 내 댓글 8 · 평균 토론 턴 4.0
+완료 2 · 진행 중 1 · 주 연속 1주 · 내 댓글 8 · 평균 토론 턴 4.0
 
 ## database (1)
 
@@ -26,5 +26,11 @@ layout: default
 | 날짜 | 주제 | 난이도 | 상태 | 내 댓글 | 결론 |
 |---|---|---|---|---|---|
 | 2026-12-08 | [트래픽 급증으로 모든 요청을 제시간에 처리할 수 없을 때, 핵심 기능의 지연 시간을 지키면서 어떤 요청을 제한하거나 지연해야 할까?](https://github.com/Duskafka/personal-engineering-journal/blob/main/topics/2026/12/2026-12-08-overload-management-priorities.md) | 중급 | 완료 12-08 | 4 | 과부하 대응은 요청의 중요도와 성격에 따라 나눠야 한다. 예약 가능 여부는 예약 직전과 처리 로직 안에서… |
+
+## testing (1)
+
+| 날짜 | 주제 | 난이도 | 상태 | 내 댓글 | 결론 |
+|---|---|---|---|---|---|
+| 2026-12-09 | [배포 속도를 유지하면서 장애를 조기에 발견하는 테스트 계층은 어디까지 자동화하고 수동 검증에 맡겨야 하는가?](https://github.com/Duskafka/personal-engineering-journal/blob/main/topics/2026/12/2026-12-09-balancing-test-automation-and-release-confidence.md) | 중급 | 진행 중 | - | - |
 
 {% endraw %}
