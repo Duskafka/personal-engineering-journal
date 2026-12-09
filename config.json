@@ -1,16 +1,18 @@
 {
   "categories": [
-    "object-oriented-design",
+    "spring",
+    "jpa",
     "database",
-    "network",
-    "operating-system",
-    "distributed-systems",
-    "system-design",
+    "cache",
+    "messaging",
+    "concurrency",
+    "api-design",
     "testing",
-    "architecture",
-    "engineering-culture"
+    "system-design"
   ],
   "difficulty": "중급",
+  "experience_years": 0,
+  "stack": ["Java", "Spring Boot", "JPA/Hibernate", "MySQL", "PostgreSQL", "Redis", "Kafka"],
   "topic_days": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"],
   "max_open_topics": 3,
   "wrap_up": {"min_comments": 3, "min_checks": 4},

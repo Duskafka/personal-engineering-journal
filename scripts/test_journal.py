@@ -15,7 +15,7 @@ VALID = {
     "constraints": ["트래픽: 평소의 8배", "지연: p99 500ms"],
     "options": ["선택지 1", "선택지 2"],
     "terms": ["멱등성(idempotency): 여러 번 해도 결과가 같음", "콜론 없는 용어"],
-    "perspectives": ["관점 1", "관점 2"],
+    "perspectives": ["관점 1", "관점 2", "관점 3"],  # 중급: exactly 3
     "starter": "시작\n질문",
     "slug": "When Cache Invalidation?",
 }
@@ -29,9 +29,9 @@ def raises(fn, *args):
     return False
 
 
-def parse(obj_or_text, primary="distributed-systems"):
+def parse(obj_or_text, primary="distributed-systems", difficulty="중급"):
     text = obj_or_text if isinstance(obj_or_text, str) else json.dumps(obj_or_text, ensure_ascii=False)
-    return journal.parse_topic(text, primary, CATS)
+    return journal.parse_topic(text, primary, CATS, difficulty)
 
 
 def test_parse_topic():
@@ -47,11 +47,19 @@ def test_parse_topic():
         assert raises(parse, {k: v for k, v in VALID.items() if k != field})
     assert raises(parse, {**VALID, "perspectives": ["only one"]})
     assert raises(parse, {**VALID, "constraints": ["a"]})
-    assert raises(parse, {**VALID, "constraints": ["a", "b", "c", "d"]})
+    assert parse({**VALID, "constraints": ["a", "b", "c", "d"]})["constraints"] == ["a", "b", "c"]  # surplus cut
+    assert raises(parse, {**VALID, "perspectives": ["a", "b"]})  # 중급 needs 3
     assert raises(parse, {**VALID, "options": ["a", " "]})
     assert raises(parse, {**VALID, "terms": ["a"] * 5})
     assert raises(parse, {**VALID, "terms": "a: b"})
     assert raises(parse, {**VALID, "difficulty": "어려움"})
+    easy = parse({**VALID, "difficulty": "고급"}, difficulty="초급")
+    assert easy["difficulty"] == "초급"  # what was asked for, whatever the model wrote
+    assert easy["perspectives"] == ["관점 1", "관점 2"] and len(easy["options"]) == 2
+    assert raises(parse, VALID, "distributed-systems", "고급")  # 고급 needs 3 constraints and 3 options
+    assert parse({**VALID, "constraints": ["a", "b", "c"], "options": ["x", "y", "z"]}, difficulty="고급")
+    assert journal.count_text("초급") == "제약 2개, 선택지 2개, 관점 2개"
+    assert journal.count_text("중급") == "제약 2~3개, 선택지 2~3개, 관점 3개"
     assert raises(parse, {**VALID, "situation": "  "})
     assert raises(parse, {**VALID, "starter": ""})
 
@@ -176,6 +184,28 @@ def test_request_template_matches_config():
     cfg = json.loads((journal.ROOT / "config.json").read_text(encoding="utf-8"))
     assert options == [journal.AUTO_CATEGORY, *cfg["categories"]], "update topic-request.yml after changing categories"
     assert all(f"label: {label}" in template for label in journal.REQUEST_FIELDS)
+
+
+def test_profile():
+    assert journal.load_profile({}) == (0, [])
+    assert journal.load_profile({"experience_years": 2, "stack": [" Java ", "Kafka"]}) == (2, ["Java", "Kafka"])
+    for bad in ({"experience_years": -1}, {"experience_years": True}, {"experience_years": "1"},
+                {"stack": "Java"}, {"stack": ["Java", " "]}):
+        assert raises(journal.load_profile, bad), bad
+    student = journal.with_profile("시스템\n", {"experience_years": 0, "stack": ["Java", "Redis"]})
+    assert student == ("시스템\n\n## 사용자\n\n- 경력: 0년차 (학생·취업 준비, 실무 운영 경험은 적음)\n"
+                       "- 주 스택: Java, Redis\n\n설명 깊이, 용어, 예시는 이 경력과 스택에 맞춘다.\n")
+    senior = journal.with_profile("s", {"experience_years": 3})
+    assert "- 경력: 3년차 백엔드 개발자\n\n" in senior and "주 스택" not in senior  # no stack line when empty
+    real = json.loads((journal.ROOT / "config.json").read_text(encoding="utf-8"))
+    journal.load_profile(real)  # shipped config stays valid
+
+
+def test_topic_prompt_describes_every_category():
+    prompt = (journal.PROMPTS / "topic-generator.md").read_text(encoding="utf-8")
+    cfg = json.loads((journal.ROOT / "config.json").read_text(encoding="utf-8"))
+    missing = [c for c in cfg["categories"] if f"- `{c}`:" not in prompt]
+    assert not missing, f"describe {missing} under '## 분야' in prompts/topic-generator.md"
 
 
 def test_commands():
@@ -399,10 +429,14 @@ def test_progress():
     assert journal.previous_progress(thread, "me") == {"입장", "주장"}
 
 
+SYSTEMS = []  # system prompts the fake chat() received, for the last run_with_fake_chat call
+
+
 def run_with_fake_chat(fn, thread, answers):
     """Run cmd_reply/cmd_conclude on a thread with a scripted chat(); returns the output text or None."""
     calls = iter(answers)
-    real, journal.chat = journal.chat, lambda *a, **k: (next(calls), "fake/m")
+    SYSTEMS.clear()
+    real, journal.chat = journal.chat, lambda system, *a, **k: (SYSTEMS.append(system), next(calls), "fake/m")[1:]
     old_owner = journal.os.environ.get("OWNER")
     journal.os.environ["OWNER"] = "me"
     try:
@@ -433,6 +467,7 @@ def test_reply_progress_and_end():
     earlier = comment("github-actions", "q" + journal.progress_block({"대안"}, 2, (3, 4)))
     thread = {**THREAD, "comments": [comment("me", "1"), earlier, comment("me", "2"), comment("me", "3")]}
     out = run_with_fake_chat(journal.cmd_reply, thread, [rule_line])
+    assert "## 사용자\n\n- 경력:" in SYSTEMS[0]  # the reply knows my experience and stack
     assert out.startswith("반론\n\n<!-- progress: 11110 -->") and "진행도:" not in out  # 3 from AI + 대안 before
     assert "Close하면" in out and out.rstrip().endswith("<sub>— `fake/m`</sub>")
     out = run_with_fake_chat(journal.cmd_reply, thread, ["형식을 어긴 답글"])
@@ -465,6 +500,7 @@ def test_conclusion():
     thread = {**THREAD, "comments": [comment("me", "1"), comment("github-actions", "q"), comment("me", "/end 내 결론")]}
     out = run_with_fake_chat(journal.cmd_conclude, thread, ["설명만 하고 JSON 없음", json.dumps(CONCLUSION)])
     assert out.startswith("## 결론\n\n내 결론\n")  # one retry after a broken answer
+    assert "## 사용자\n\n- 경력:" in SYSTEMS[0] and "## 사용자가 직접 쓴 결론" in SYSTEMS[0]
     try:
         run_with_fake_chat(journal.cmd_conclude, thread, ["x", "y"])
         assert False, "must exit"

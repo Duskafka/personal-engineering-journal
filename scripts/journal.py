@@ -46,7 +46,14 @@ COPILOT_TIMEOUT = 300
 FIELDS = ("title", "labels", "difficulty", "background", "situation", "constraints", "options", "terms",
           "perspectives", "starter", "slug")
 TEXT_FIELDS = ("title", "difficulty", "background", "situation", "starter", "slug")
-LIST_FIELDS = {"constraints": (2, 3), "options": (2, 4), "terms": (2, 4), "perspectives": (2, 4)}  # (min, max) items
+# (min, max) items per difficulty. The single source: cmd_topic writes these counts into the request.
+DIFFICULTY_COUNTS = {
+    "초급": {"constraints": (2, 2), "options": (2, 2), "perspectives": (2, 2)},
+    "중급": {"constraints": (2, 3), "options": (2, 3), "perspectives": (3, 3)},
+    "고급": {"constraints": (3, 3), "options": (3, 4), "perspectives": (3, 4)},
+}
+COUNT_NAMES = {"constraints": "제약", "options": "선택지", "perspectives": "관점"}
+TERMS_COUNT = (2, 4)
 DIFFICULTIES = ("초급", "중급", "고급")
 DIFFICULTY_COLORS = {"초급": "brightgreen", "중급": "yellow", "고급": "red"}
 CATEGORY_COLOR = "1D76DB"  # same as the category labels (daily-topic.yml)
@@ -274,7 +281,7 @@ def load_categories(cfg):
         raise ValueError("config.json: categories must be a non-empty list")
     for c in cats:
         if not isinstance(c, str) or not CATEGORY_NAME.fullmatch(c):
-            raise ValueError(f"config.json: bad category {c!r} (use lowercase kebab-case, e.g. distributed-systems)")
+            raise ValueError(f"config.json: bad category {c!r} (use lowercase kebab-case, e.g. api-design)")
     return cats
 
 
@@ -299,8 +306,14 @@ def json_object(text):
     return obj
 
 
-def parse_topic(text, primary, allowed):
-    """Parse and validate the model's JSON. Raises ValueError on anything off-spec."""
+def count_text(difficulty):
+    """'제약 2개, 선택지 2~3개, 관점 3개' for the request."""
+    return ", ".join(f"{COUNT_NAMES[f]} {lo}개" if lo == hi else f"{COUNT_NAMES[f]} {lo}~{hi}개"
+                     for f, (lo, hi) in DIFFICULTY_COUNTS[difficulty].items())
+
+
+def parse_topic(text, primary, allowed, difficulty):
+    """Parse and validate the model's JSON against the requested difficulty. Raises ValueError on anything off-spec."""
     t = json_object(text)
     for f in FIELDS:
         if f not in t:
@@ -309,12 +322,17 @@ def parse_topic(text, primary, allowed):
         if not isinstance(t[f], str) or not t[f].strip():
             raise ValueError(f"empty field: {f}")
     t["labels"] = pick_labels(t["labels"], primary, allowed)
-    for f, (lo, hi) in LIST_FIELDS.items():
+    for f, (lo, hi) in {**DIFFICULTY_COUNTS[difficulty], "terms": TERMS_COUNT}.items():
         xs = t[f]
-        if not isinstance(xs, list) or not lo <= len(xs) <= hi or not all(isinstance(x, str) and x.strip() for x in xs):
-            raise ValueError(f"{f} must be {lo}-{hi} non-empty strings")
+        if not isinstance(xs, list) or len(xs) < lo or not all(isinstance(x, str) and x.strip() for x in xs):
+            raise ValueError(f"{f} must be at least {lo} non-empty strings")
+        if f == "terms" and len(xs) > hi:
+            raise ValueError(f"terms must be at most {hi}")
+        # ponytail: extra items are cut, not rejected, so one surplus item does not cost the day's topic
+        t[f] = xs[:hi]
     if t["difficulty"] not in DIFFICULTIES:
         raise ValueError(f"bad difficulty: {t['difficulty']}")
+    t["difficulty"] = difficulty  # what was asked for, even if the model labelled it differently
     t["title"] = " ".join(t["title"].split())  # single line: used as Issue title and output value
     return t
 
@@ -430,6 +448,7 @@ def cmd_topic():
         providers, mode = load_providers(cfg)
         difficulty = pick_difficulty(cfg, os.environ.get("DIFFICULTY"))
         days, limit = load_schedule(cfg)
+        system = with_profile((PROMPTS / "topic-generator.md").read_text(encoding="utf-8"), cfg)
     except ValueError as e:
         sys.exit(str(e))
     if os.environ.get("EVENT_NAME") == "schedule":  # manual runs and Issue requests always create a topic
@@ -448,6 +467,7 @@ def cmd_topic():
         f"주 분야 (primary category): {category}\n"
         f"선택 가능한 분야 목록 (labels는 여기서만 고를 것): {', '.join(cats)}\n"
         f"난이도: {difficulty}\n"
+        f"개수 (정확히 지킬 것): {count_text(difficulty)}\n"
     )
     if keyword:
         request += f"함께 고려할 키워드: {keyword}\n"
@@ -455,20 +475,18 @@ def cmd_topic():
     if recent:
         request += "\n최근 다룬 주제 (겹치지 않게 할 것):\n" + "\n".join(f"- {x}" for x in recent) + "\n"
 
-    system = (PROMPTS / "topic-generator.md").read_text(encoding="utf-8")
     messages = [{"role": "user", "content": request}]
     for attempt in range(2):  # one retry when the model breaks the JSON contract
         text, model = chat(system, messages, providers, mode)
         try:
-            t = parse_topic(text, category, cats)
+            t = parse_topic(text, category, cats, difficulty)
             break
         except ValueError as e:  # json.JSONDecodeError is a ValueError
             print(f"Invalid topic response from {model}: {e}", file=sys.stderr)
     else:
         sys.exit("No valid topic returned; no file written")
 
-    t["difficulty"] = difficulty  # what was asked for, even if the model labelled it differently
-    base = f"{day}-{slugify(t['slug'])}"
+    base =f"{day}-{slugify(t['slug'])}"
     path = month_dir / f"{base}.md"
     n = 2
     while path.exists():
@@ -532,6 +550,25 @@ def end_text(body):
     """'/end 내 결론' -> '내 결론', bare '/end' -> '', anything else (also '/endpoint ...') -> None."""
     name, rest = split_command(body or "", {END})
     return rest if name == END else None
+
+
+def load_profile(cfg):
+    """(experience_years, stack): who the AI writes for. 0 years = student or job seeker."""
+    years, stack = cfg.get("experience_years", 0), cfg.get("stack", [])
+    if type(years) is not int or years < 0:
+        raise ValueError("config.json: experience_years must be an integer >= 0 (0 = student or job seeker)")
+    if not isinstance(stack, list) or not all(isinstance(s, str) and s.strip() for s in stack):
+        raise ValueError("config.json: stack must be a list of non-empty strings")
+    return years, [s.strip() for s in stack]
+
+
+def with_profile(system, cfg):
+    """Append the user's experience and stack to a system prompt (topic, reply, conclusion)."""
+    years, stack = load_profile(cfg)
+    who = "0년차 (학생·취업 준비, 실무 운영 경험은 적음)" if years == 0 else f"{years}년차 백엔드 개발자"
+    lines = [f"- 경력: {who}"] + ([f"- 주 스택: {', '.join(stack)}"] if stack else [])
+    return (f"{system.rstrip()}\n\n## 사용자\n\n" + "\n".join(lines)
+            + "\n\n설명 깊이, 용어, 예시는 이 경력과 스택에 맞춘다.\n")
 
 
 def load_wrap_up(cfg):
@@ -600,7 +637,7 @@ def reply_system(thread, owner, commands):
     name = split_command(latest_mine(thread, owner) or "", commands)[0]
     if name:
         system += (f"\n\n## 이번 답글 지시 (/{name})\n\n"
-                   "아래 지시는 위의 '형식'보다 우선한다. '하지 않는 것', '진행도', 한국어 규칙은 그대로 지킨다.\n\n"
+                   "아래 지시는 위의 '형식'보다 우선한다. '범위', '하지 않는 것', '진행도', 한국어 규칙은 그대로 지킨다.\n\n"
                    f"{commands[name]}\n")
     return system
 
@@ -620,9 +657,10 @@ def cmd_reply(thread_path, out_path):
         cfg = load_config()
         providers, mode = load_providers(cfg)
         rule = load_wrap_up(cfg)
+        system = with_profile(reply_system(thread, owner, commands), cfg)
     except ValueError as e:
         sys.exit(str(e))
-    text, model = chat(reply_system(thread, owner, commands), messages, providers, mode)
+    text, model = chat(system, messages, providers, mode)
     body, checked = split_progress(text)
     if checked is not None:  # off-format progress line: leave progress out of this reply
         mine = sum(1 for login, _ in thread_comments(thread, owner) if not is_bot(login))
@@ -666,10 +704,11 @@ def render_conclusion(c, mine, model):
 def write_conclusion(thread, owner, mine, out_path):
     """Ask the AI for the conclusion and write the comment. mine: my own conclusion sentence, or ''."""
     try:
-        providers, mode = load_providers(load_config())
+        cfg = load_config()
+        providers, mode = load_providers(cfg)
+        system = with_profile((PROMPTS / "conclusion.md").read_text(encoding="utf-8"), cfg)
     except ValueError as e:
         sys.exit(str(e))
-    system = (PROMPTS / "conclusion.md").read_text(encoding="utf-8")
     if mine:
         system += ("\n\n## 사용자가 직접 쓴 결론\n\n"
                    f"{mine}\n\n결론 문장은 사용자가 이미 썼다. conclusion 필드는 빈 문자열로 두고, "
