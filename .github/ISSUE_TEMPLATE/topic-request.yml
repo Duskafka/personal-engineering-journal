@@ -13,14 +13,22 @@ body:
       description: 자동(순환)은 매일 주제와 같은 순서로 고릅니다. config.json의 categories를 바꾸면 이 목록도 같이 바꿉니다.
       options:
         - 자동(순환)
+        - java
         - spring
         - jpa
         - database
         - cache
         - messaging
         - concurrency
+        - jvm
+        - operating-system
+        - network
         - api-design
+        - security
         - testing
+        - observability
+        - infra
+        - architecture
         - system-design
       default: 0
     validations:

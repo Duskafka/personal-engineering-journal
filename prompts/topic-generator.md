@@ -19,14 +19,22 @@
 
 요청의 분야 이름은 아래 범위를 뜻한다.
 
+- `java`: 컬렉션, equals/hashCode, 예외 처리, 불변 객체, 스트림·람다
 - `spring`: Spring Boot, 트랜잭션 관리, 빈, AOP, 설정
 - `jpa`: 엔티티 연관, 로딩 전략, N+1, 영속성 컨텍스트
 - `database`: MySQL/PostgreSQL 인덱스, 실행 계획, 격리 수준, 락
 - `cache`: Redis 캐시 전략, 만료, 일관성, 분산 락
 - `messaging`: Kafka, 비동기 처리, 전달 보장, 이벤트 설계
-- `concurrency`: 자바 스레드, 동시성 제어, 스레드 풀
+- `concurrency`: 자바 스레드, 동시성 제어(락·원자 연산), 스레드 풀 설정 (OS 수준은 `operating-system`)
+- `jvm`: GC, 힙·메모리 구조, 메모리 누수, 스레드 덤프, JIT (언어 문법은 `java`)
+- `operating-system`: 프로세스·스레드, 컨텍스트 스위칭, 메모리 관리, I/O 모델, 파일 디스크립터
+- `network`: HTTP, TCP, keep-alive, 타임아웃, 프록시·로드 밸런서
 - `api-design`: REST, 멱등성, 페이지네이션, 에러 응답, 버전 관리
+- `security`: 인증·인가, Spring Security, 세션·JWT, 비밀번호 저장, OWASP 취약점
 - `testing`: 단위·통합 테스트, 테스트 격리, 테스트 더블
+- `observability`: 로그, 메트릭, 트레이싱, 알림 (Spring Actuator, Micrometer, Prometheus, Grafana)
+- `infra`: Docker, CI/CD, 무중단 배포(블루그린·카나리), 설정·비밀 관리
+- `architecture`: 계층 구조, 의존성 방향, 도메인 모델, 헥사고날 아키텍처
 - `system-design`: 트래픽, 장애 대응, 확장, 가용성
 
 ## 관점 질문 작성 규칙
