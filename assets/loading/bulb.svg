@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="178" viewBox="0 0 256 178" role="img" xml:space="preserve">
+<title>불이 켜지는 전구</title>
+<!-- ASCII-art loading animation: the bulb fills with light from the bottom, then shines. 6 steps x 0.5s.
+     Every text has textLength = characters x 10px, so the art lines up whatever monospace font the viewer has. -->
+<style>
+text{font:bold 16px ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace;white-space:pre;fill:#8B949E}
+.a{fill:#C8803C}.s{fill-opacity:.8}
+.f{opacity:0;animation:3s step-end infinite}
+.k0{animation-name:k0}@keyframes k0{0%{opacity:1}33.333%{opacity:0}}
+.k1{animation-name:k1}@keyframes k1{0%{opacity:0}16.667%{opacity:1}}
+.k2{animation-name:k2}@keyframes k2{0%{opacity:0}33.333%{opacity:1}}
+.k3{animation-name:k3}@keyframes k3{0%{opacity:0}50%{opacity:1}}
+.k4{animation-name:k4}@keyframes k4{0%{opacity:0}66.667%{opacity:1}}
+.k5{animation-name:k5}@keyframes k5{0%{opacity:0}83.333%{opacity:1}}
+</style>
+<text x="98" y="40" textLength="50">_____</text>
+<text x="88" y="58" textLength="70">/     \</text>
+<text x="78" y="76" textLength="90">|       |</text>
+<text x="78" y="94" textLength="90">|       |</text>
+<text x="88" y="112" textLength="70">\     /</text>
+<text x="98" y="130" textLength="50">|   |</text>
+<text x="98" y="148" textLength="50">|===|</text>
+<text x="108" y="166" textLength="30">'-'</text>
+<text x="108" y="94" textLength="30" class="f k0 s">/\/</text>
+<text x="98" y="112" textLength="50" class="f k1 a">*****</text>
+<text x="88" y="94" textLength="70" class="f k2 a">*******</text>
+<text x="88" y="76" textLength="70" class="f k3 a">*******</text>
+<text x="58" y="22" textLength="130" class="f k4 a">\     |     /</text>
+<text x="98" y="58" textLength="50" class="f k4 a">*****</text>
+<text x="38" y="76" textLength="170" class="f k5 a">--             --</text>
+</svg>

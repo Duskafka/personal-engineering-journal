@@ -31,7 +31,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # 로딩 표시 (README '로딩 표시'): Check는 AI를 부르기 직전에 멈춘다. 답할 차례면 커피 머그잔 로딩 댓글부터 달고,
+      # 로딩 표시 (README '로딩 표시'): Check는 AI를 부르기 직전에 멈춘다. 답할 차례면 로딩 댓글부터 달고,
       # 답이 나오면 그 댓글을 답으로 고친다. /end 댓글처럼 답할 일이 없으면 아무것도 띄우지 않는다
       - name: Check
         id: check

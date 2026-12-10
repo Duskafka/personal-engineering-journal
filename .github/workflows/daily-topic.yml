@@ -64,7 +64,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: echo "count=$(gh issue list --label topic --state open --limit 500 --json number --jq length)" >> "$GITHUB_OUTPUT"
 
-      # 로딩 표시 (README '로딩 표시'): 주제를 만들 차례면 커피 머그잔 로딩부터 보이고, 주제가 나오면 그 Issue를 주제로 바꾼다.
+      # 로딩 표시 (README '로딩 표시'): 주제를 만들 차례면 로딩 애니메이션부터 보이고, 주제가 나오면 그 Issue를 주제로 바꾼다.
       # Check는 AI를 부르기 직전에 멈춘다. 요일 제외·밀린 주제처럼 만들지 않는 실행에서는 아무것도 띄우지 않는다
       - name: Check
         id: check

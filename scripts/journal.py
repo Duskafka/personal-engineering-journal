@@ -19,6 +19,7 @@ Usage:
 """
 import json
 import os
+import random
 import re
 import shutil
 import subprocess
@@ -34,6 +35,7 @@ from urllib.parse import quote
 ROOT = Path(__file__).resolve().parent.parent
 TOPICS = ROOT / "topics"
 PROMPTS = ROOT / "prompts"
+LOADING_ART = ROOT / "assets" / "loading"
 KST = timezone(timedelta(hours=9))  # no DST, so a fixed offset is exact (and needs no tzdata on Windows)
 
 PROVIDER_TYPES = ("openai", "copilot-cli")
@@ -454,9 +456,13 @@ def set_output(**kv):
 
 
 def loading_body(kind):
-    """CodeRabbit-style placeholder: an animated ASCII coffee mug (assets/loading.svg) and what the AI is doing."""
-    img = f"https://raw.githubusercontent.com/{os.environ.get('GITHUB_REPOSITORY', '')}/main/assets/loading.svg"
-    return (f'{LOADING_MARK}\n> [!NOTE]\n> <img src="{img}" width="256" alt="커피가 채워지는 머그잔">\n>\n'
+    """CodeRabbit-style placeholder: a random animated ASCII art (one of LOADING_ART/*.svg, its <title> as alt)
+    and what the AI is doing. Adding an SVG to the folder adds an art."""
+    art = random.choice(sorted(LOADING_ART.glob("*.svg")))
+    alt = re.search(r"<title>(.*?)</title>", art.read_text(encoding="utf-8"))[1]
+    img = (f"https://raw.githubusercontent.com/{os.environ.get('GITHUB_REPOSITORY', '')}/main/"
+           f"{art.relative_to(ROOT).as_posix()}")
+    return (f'{LOADING_MARK}\n> [!NOTE]\n> <img src="{img}" width="256" alt="{alt}">\n>\n'
             f"> {LOADING_TEXT[kind]}. 1~2분 걸릴 수 있습니다. 끝나면 이 자리가 결과로 바뀝니다.\n")
 
 

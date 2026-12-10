@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="178" viewBox="0 0 256 178" role="img" xml:space="preserve">
+<title>데이터가 쌓이는 DB</title>
+<!-- ASCII-art loading animation: records drop into the database and fill it row by row. 10 steps x 0.3s.
+     Every text has textLength = characters x 10px, so the art lines up whatever monospace font the viewer has. -->
+<style>
+text{font:bold 16px ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace;white-space:pre;fill:#8B949E}
+.a{fill:#C8803C}.s{fill-opacity:.8}
+.f{opacity:0;animation:3s step-end infinite}
+.k0{animation-name:k0}@keyframes k0{0%{opacity:1}10%{opacity:0}20%{opacity:1}30%{opacity:0}40%{opacity:1}50%{opacity:0}60%{opacity:1}70%{opacity:0}}
+.k1{animation-name:k1}@keyframes k1{0%{opacity:0}10%{opacity:1}20%{opacity:0}30%{opacity:1}40%{opacity:0}50%{opacity:1}60%{opacity:0}70%{opacity:1}80%{opacity:0}}
+.k2{animation-name:k2}@keyframes k2{0%{opacity:0}20%{opacity:1}}
+.k3{animation-name:k3}@keyframes k3{0%{opacity:0}40%{opacity:1}}
+.k4{animation-name:k4}@keyframes k4{0%{opacity:0}60%{opacity:1}}
+.k5{animation-name:k5}@keyframes k5{0%{opacity:0}80%{opacity:1}}
+</style>
+<text x="58" y="58" textLength="130">_____________</text>
+<text x="48" y="76" textLength="150">(_____________)</text>
+<text x="48" y="94" textLength="150">|             |</text>
+<text x="48" y="112" textLength="150">|             |</text>
+<text x="48" y="130" textLength="150">|             |</text>
+<text x="48" y="148" textLength="150">|             |</text>
+<text x="48" y="166" textLength="150">\_____________/</text>
+<text x="108" y="22" textLength="30" class="f k0 a">[=]</text>
+<text x="108" y="40" textLength="30" class="f k1 a">[=]</text>
+<text x="68" y="148" textLength="110" class="f k2 a">[=] [=] [=]</text>
+<text x="68" y="130" textLength="110" class="f k3 a">[=] [=] [=]</text>
+<text x="68" y="112" textLength="110" class="f k4 a">[=] [=] [=]</text>
+<text x="68" y="94" textLength="110" class="f k5 a">[=] [=] [=]</text>
+</svg>

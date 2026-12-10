@@ -44,14 +44,14 @@ AI 호출은 config.json의 provider_order 순서대로 시도 (기본값)
 
 **로딩 표시**
 
-AI가 글을 쓰는 1~5분 동안 커피가 머그잔에 차오르고 김이 나는 글자 아트 애니메이션(`assets/loading.svg`)이 먼저 보입니다. 끝나면 그 자리가 결과로 바뀝니다.
+AI가 글을 쓰는 1~5분 동안 글자 아트 애니메이션이 먼저 보입니다. 끝나면 그 자리가 결과로 바뀝니다. 그림은 로딩마다 `assets/loading/`의 8개 중 하나가 무작위로 나옵니다: 커피 머그잔, 키보드, 모래시계, 전구, 노트, DB, Kafka, 터미널.
 
 - 댓글 답글과 결론은 로딩 댓글을 먼저 달고, 답이 나오면 그 댓글을 답으로 고칩니다.
 - 예약·수동 주제는 제목이 "오늘의 주제를 고르는 중…"인 Issue를 먼저 열고, 주제가 나오면 제목·본문·라벨을 채웁니다. 요청 Issue는 본문이 로딩으로 바뀌었다가 주제로 바뀝니다.
 - 실패하면 로딩 자리가 실행 로그 링크가 담긴 실패 안내로 바뀝니다. 예약·수동 주제의 로딩 Issue는 `not planned`로 닫히고, 요청 Issue는 원래 요청 본문으로 돌아갑니다.
 - 할 일이 없는 실행(`/end` 댓글, 요일 제외, 이미 정리한 결론)에는 로딩을 띄우지 않습니다. Workflow가 먼저 `CHECK=1`로 AI 호출 직전까지만 실행해 확인합니다.
 - AI가 쓴 글은 모두 `github-actions` 이름으로 올라갑니다. 어느 AI가 썼는지는 글 아래 서명으로 보입니다.
-- 그림은 `raw.githubusercontent.com` 주소로 불러옵니다. `assets/loading.svg`를 고쳐 push하면 최대 5분 뒤 반영됩니다.
+- 그림은 `raw.githubusercontent.com` 주소로 불러옵니다. `assets/loading/`에 SVG를 넣거나 고쳐 push하면 최대 5분 뒤 반영됩니다. 넣은 파일은 바로 무작위 목록에 들어가고, `<title>`이 대체 텍스트가 됩니다. 크기는 256x178로 맞춥니다.
 
 ## 사용법
 
@@ -485,7 +485,15 @@ scripts/
 ├── test_card.py        # self-check
 └── test_setup.py       # self-check
 assets/
-└── loading.svg         # AI가 쓰는 동안 보이는 로딩 애니메이션 (커피 머그잔 글자 아트)
+└── loading/            # AI가 쓰는 동안 보이는 로딩 애니메이션 (글자 아트 SVG, 로딩마다 무작위로 하나)
+    ├── coffee.svg      # 커피가 채워지는 머그잔
+    ├── keyboard.svg    # 한 글자씩 눌리는 키보드
+    ├── hourglass.svg   # 모래가 떨어지는 모래시계
+    ├── bulb.svg        # 불이 켜지는 전구
+    ├── notebook.svg    # 글씨가 써지는 노트
+    ├── db.svg          # 데이터가 쌓이는 DB
+    ├── kafka.svg       # Kafka 토픽을 지나가는 메시지
+    └── terminal.svg    # 명령이 입력되는 터미널
 prompts/
 ├── topic-generator.md  # 주제 생성 프롬프트
 ├── discussion.md       # 토론 상대 프롬프트 (논증 진행도 포함)

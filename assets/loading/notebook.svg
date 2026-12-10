@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="178" viewBox="0 0 256 178" role="img" xml:space="preserve">
+<title>글씨가 써지는 노트</title>
+<!-- ASCII-art loading animation: a pencil writes the lines of a notebook one by one. 8 steps x 0.375s.
+     Every text has textLength = characters x 10px, so the art lines up whatever monospace font the viewer has. -->
+<style>
+text{font:bold 16px ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace;white-space:pre;fill:#8B949E}
+.a{fill:#C8803C}.s{fill-opacity:.8}
+.f{opacity:0;animation:3s step-end infinite}
+.k0{animation-name:k0}@keyframes k0{0%{opacity:1}12.5%{opacity:0}}
+.k1{animation-name:k1}@keyframes k1{0%{opacity:0}12.5%{opacity:1}25%{opacity:0}}
+.k2{animation-name:k2}@keyframes k2{0%{opacity:0}12.5%{opacity:1}}
+.k3{animation-name:k3}@keyframes k3{0%{opacity:0}25%{opacity:1}37.5%{opacity:0}}
+.k4{animation-name:k4}@keyframes k4{0%{opacity:0}25%{opacity:1}}
+.k5{animation-name:k5}@keyframes k5{0%{opacity:0}37.5%{opacity:1}50%{opacity:0}}
+.k6{animation-name:k6}@keyframes k6{0%{opacity:0}37.5%{opacity:1}}
+.k7{animation-name:k7}@keyframes k7{0%{opacity:0}50%{opacity:1}62.5%{opacity:0}}
+.k8{animation-name:k8}@keyframes k8{0%{opacity:0}50%{opacity:1}}
+.k9{animation-name:k9}@keyframes k9{0%{opacity:0}62.5%{opacity:1}75%{opacity:0}}
+.k10{animation-name:k10}@keyframes k10{0%{opacity:0}62.5%{opacity:1}}
+.k11{animation-name:k11}@keyframes k11{0%{opacity:0}75%{opacity:1}87.5%{opacity:0}}
+.k12{animation-name:k12}@keyframes k12{0%{opacity:0}75%{opacity:1}}
+</style>
+<text x="18" y="40" textLength="220">.--------------------.</text>
+<text x="18" y="58" textLength="220">o                    |</text>
+<text x="18" y="76" textLength="220">o                    |</text>
+<text x="18" y="94" textLength="220">o                    |</text>
+<text x="18" y="112" textLength="220">o                    |</text>
+<text x="18" y="130" textLength="220">o                    |</text>
+<text x="18" y="148" textLength="220">'--------------------'</text>
+<text x="58" y="76" textLength="40" class="f k0">&lt;==]</text>
+<text x="118" y="76" textLength="40" class="f k1">&lt;==]</text>
+<text x="48" y="76" textLength="60" class="f k2 a">~~~~ ~</text>
+<text x="178" y="76" textLength="40" class="f k3">&lt;==]</text>
+<text x="108" y="76" textLength="60" class="f k4 a">~~~~~~</text>
+<text x="108" y="94" textLength="40" class="f k5">&lt;==]</text>
+<text x="48" y="94" textLength="50" class="f k6 a">~~~~~</text>
+<text x="158" y="94" textLength="40" class="f k7">&lt;==]</text>
+<text x="98" y="94" textLength="50" class="f k8 a">~ ~~~</text>
+<text x="108" y="112" textLength="40" class="f k9">&lt;==]</text>
+<text x="48" y="112" textLength="50" class="f k10 a">~~~ ~</text>
+<text x="168" y="112" textLength="40" class="f k11">&lt;==]</text>
+<text x="98" y="112" textLength="60" class="f k12 a">~~~~~~</text>
+</svg>

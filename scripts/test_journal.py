@@ -1,5 +1,6 @@
 """Plain-assert self-check for journal.py. Run: python scripts/test_journal.py"""
 import json
+import re
 import tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -497,7 +498,7 @@ def test_loading():
             assert run_with_fake_chat(journal.cmd_reply, THREAD, []) is None  # wrote no reply
             assert out.read_text(encoding="utf-8") == f"loading={Path(d) / 'loading.md'}\n"
             text = (Path(d) / "loading.md").read_text(encoding="utf-8")
-            assert text.startswith(journal.LOADING_MARK) and "반론을 준비하는 중" in text and "loading.svg" in text
+            assert text.startswith(journal.LOADING_MARK) and "반론을 준비하는 중" in text and "assets/loading/" in text
             assert run_with_fake_chat(journal.cmd_conclude, ended, []) is None
             assert "결론을 정리하는 중" in (Path(d) / "loading.md").read_text(encoding="utf-8")
         finally:
@@ -507,10 +508,20 @@ def test_loading():
                 else:
                     journal.os.environ[k] = v
 
-    # The animation is well-formed SVG with frames that switch on
-    svg = ET.parse(journal.ROOT / "assets" / "loading.svg").getroot()
-    assert svg.tag == "{http://www.w3.org/2000/svg}svg" and "@keyframes" in svg.find("{*}style").text
-    assert len([t for t in svg.iter("{http://www.w3.org/2000/svg}text") if "f " in t.get("class", "")]) >= 2
+    # Every art is well-formed SVG of the same size (comments do not jump), with a title and frames that switch on
+    titles = {}
+    for path in journal.LOADING_ART.glob("*.svg"):
+        svg = ET.parse(path).getroot()
+        assert svg.tag == "{http://www.w3.org/2000/svg}svg" and (svg.get("width"), svg.get("height")) == ("256", "178")
+        assert "@keyframes" in svg.find("{*}style").text, path
+        assert len([t for t in svg.iter("{http://www.w3.org/2000/svg}text") if "f " in t.get("class", "")]) >= 2
+        titles[path.name] = svg.find("{*}title").text
+    assert len(titles) == 8 and all(titles.values())
+    # A loading comment shows one of them, with its title as alt text
+    for _ in range(30):
+        name, alt = re.search(r'assets/loading/([a-z]+\.svg)" width="256" alt="([^"]+)"',
+                              journal.loading_body("topic")).groups()
+        assert titles[name] == alt
 
 
 CONCLUSION = {"conclusion": "캐시는 정합성 요구가 약한 읽기에만 쓴다.", "reasons": ["읽기 비율이 높다"],
