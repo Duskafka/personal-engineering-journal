@@ -15,24 +15,25 @@
 매일 08:00 KST (또는 수동 실행, 또는 내가 연 "주제 요청" Issue)
   └─ daily-topic.yml
        ├─ 예약 실행만: 요일(topic_days)·열린 주제 수(max_open_topics) 확인, 해당하면 건너뜀
+       ├─ 로딩 Issue를 먼저 엶 (요청 Issue면 그 본문을 로딩으로 바꿈)
        ├─ AI로 주제 생성 (config.json 분야 순환, 최근 주제와 중복 회피)
        ├─ topics/YYYY/MM/YYYY-MM-DD-slug.md 커밋
-       └─ Issue 생성 (요청 Issue면 그 Issue를 주제로 변경)
+       └─ 로딩 Issue를 주제 Issue로 변경
           topic 라벨 + AI가 config 목록에서 고른 분야 라벨 1~3개
 
 내가 Issue에 댓글 작성
   └─ discussion.yml (reply)
-       └─ AI가 반론·후속 질문으로 답글 (결론은 내지 않음, 논증 진행도는 답글에 보이지 않게 판단)
+       └─ 로딩 댓글 → AI 반론·후속 질문으로 바뀜 (결론은 내지 않음, 논증 진행도는 답글에 보이지 않게 판단)
           댓글 맨 앞 /hint, /deeper, /example, /interview로 답글 방식 변경
           기준(wrap_up)을 채우면 Close로 마무리해도 된다고 제안
 
 내가 댓글 맨 앞에 /end (또는 /end 내 결론)
   └─ discussion.yml (conclude)
-       └─ 결론 정리 댓글 → Issue Close → 주제 파일에 "결론"과 "토론 기록" 섹션 커밋
+       └─ 로딩 댓글 → 결론으로 바뀜 → Issue Close → 주제 파일에 "결론"과 "토론 기록" 섹션 커밋
 
 내가 Issue를 Close (Close as completed, 또는 Close with comment)
   └─ discussion.yml (archive)
-       └─ 결론 정리 댓글 (Close with comment의 댓글은 내 결론 문장) → "결론"과 "토론 기록" 섹션 커밋
+       └─ 로딩 댓글 → 결론으로 바뀜 (Close with comment의 댓글은 내 결론 문장) → "결론"과 "토론 기록" 섹션 커밋
           Close as not planned면 결론 없이 "토론 기록"만 커밋
 
 AI 호출은 config.json의 provider_order 순서대로 시도 (기본값)
@@ -40,6 +41,17 @@ AI 호출은 config.json의 provider_order 순서대로 시도 (기본값)
   fallback 모드: 키가 없으면 건너뛰고, 실패(한도 초과·오류)하면 다음 provider로 넘어감
   single 모드: 첫 번째 provider만 쓰고, 실패하면 그대로 실패
 ```
+
+**로딩 표시**
+
+AI가 글을 쓰는 1~5분 동안 커피가 머그잔에 차오르고 김이 나는 글자 아트 애니메이션(`assets/loading.svg`)이 먼저 보입니다. 끝나면 그 자리가 결과로 바뀝니다.
+
+- 댓글 답글과 결론은 로딩 댓글을 먼저 달고, 답이 나오면 그 댓글을 답으로 고칩니다.
+- 예약·수동 주제는 제목이 "오늘의 주제를 고르는 중…"인 Issue를 먼저 열고, 주제가 나오면 제목·본문·라벨을 채웁니다. 요청 Issue는 본문이 로딩으로 바뀌었다가 주제로 바뀝니다.
+- 실패하면 로딩 자리가 실행 로그 링크가 담긴 실패 안내로 바뀝니다. 예약·수동 주제의 로딩 Issue는 `not planned`로 닫히고, 요청 Issue는 원래 요청 본문으로 돌아갑니다.
+- 할 일이 없는 실행(`/end` 댓글, 요일 제외, 이미 정리한 결론)에는 로딩을 띄우지 않습니다. Workflow가 먼저 `CHECK=1`로 AI 호출 직전까지만 실행해 확인합니다.
+- AI가 쓴 글은 모두 `github-actions` 이름으로 올라갑니다. 어느 AI가 썼는지는 글 아래 서명으로 보입니다.
+- 그림은 `raw.githubusercontent.com` 주소로 불러옵니다. `assets/loading.svg`를 고쳐 push하면 최대 5분 뒤 반영됩니다.
 
 ## 사용법
 
@@ -147,10 +159,10 @@ git push -u origin main
 
 1. `Issues → New issue → 주제 요청`을 고릅니다.
 2. 분야, 난이도, 키워드를 고르거나 비워 두고 Issue를 만듭니다.
-3. 1~2분 뒤 **그 Issue의 제목과 본문이 생성된 주제로 바뀌고** `topic`·분야 라벨이 붙습니다. 바로 댓글로 토론을 시작합니다.
+3. 본문이 잠시 로딩 애니메이션으로 바뀌고, 1~2분 뒤 **그 Issue의 제목과 본문이 생성된 주제로 바뀌고** `topic`·분야 라벨이 붙습니다. 바로 댓글로 토론을 시작합니다.
 
 - 저장소 소유자가 연 `request` 라벨 Issue만 처리합니다. 다른 사람이 템플릿으로 Issue를 열어도 아무 일도 일어나지 않습니다.
-- 실패하면 봇이 그 Issue에 실행 로그 링크를 댓글로 남깁니다.
+- 실패하면 본문을 원래 요청으로 되돌리고, 봇이 그 Issue에 실행 로그 링크를 댓글로 남깁니다.
 - `request` 라벨은 Daily Topic이 실행될 때 자동으로 만들어집니다. 이 기능을 추가한 뒤 아직 한 번도 실행되지 않았다면 Run workflow로 한 번 실행하거나 다음 날 예약 실행을 기다립니다.
 
 **수동 실행하기**
@@ -272,7 +284,7 @@ git push -u origin main
 **다른 OpenAI 호환 provider 추가하기** (예: OpenRouter)
 
 1. provider에서 API 키를 발급받아 Secret으로 등록합니다. 예: `OPENROUTER_API_KEY`.
-2. `.github/workflows/daily-topic.yml`의 `Generate topic` 단계와 `.github/workflows/discussion.yml`의 `Reply with AI` 단계 `env:`에 한 줄씩 추가합니다.
+2. `.github/workflows/daily-topic.yml`의 `Generate topic` 단계와 `.github/workflows/discussion.yml`의 `Reply with AI`, `Write conclusion`, `Conclude` 단계 `env:`에 한 줄씩 추가합니다.
    ```yaml
    OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
    ```
@@ -472,6 +484,8 @@ scripts/
 ├── test_journal.py     # self-check
 ├── test_card.py        # self-check
 └── test_setup.py       # self-check
+assets/
+└── loading.svg         # AI가 쓰는 동안 보이는 로딩 애니메이션 (커피 머그잔 글자 아트)
 prompts/
 ├── topic-generator.md  # 주제 생성 프롬프트
 ├── discussion.md       # 토론 상대 프롬프트 (논증 진행도 포함)

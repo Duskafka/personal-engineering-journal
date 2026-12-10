@@ -12,6 +12,8 @@ Usage:
   journal.py reply <thread.json> <out.md>  # env: OWNER
   journal.py conclude <thread.json> <out.md>  # env: OWNER; writes nothing unless the latest comment is /end
   journal.py archive <thread.json>         # env: OWNER
+  CHECK=1 journal.py topic|reply|conclude|closed ...  # stop right before the AI call: write the
+                                           # loading comment, output `loading` (nothing if there is no work)
 
 <thread.json> is the output of `gh issue view N --json title,body,comments,url`.
 """
@@ -80,6 +82,9 @@ COMMAND = re.compile(r"/([a-z]+)(?=\s|$)")
 ARCHIVE_HEADER = "## 토론 기록"
 CONCLUSION_HEADER = "## 결론"
 CONCLUSION_MARK = "<!-- conclusion -->"
+LOADING_MARK = "<!-- loading -->"  # 'AI is writing' placeholder; the workflow replaces it with the result
+LOADING_TEXT = {"topic": "오늘의 주제를 고르는 중입니다", "reply": "반론을 준비하는 중입니다",
+                "conclusion": "결론을 정리하는 중입니다"}
 END = "end"  # /end: handled in code (conclude job), not a prompts/commands file
 # argument checklist (Toulmin: claim+grounds, rebuttal, qualifier; plus alternatives and a settled position)
 CHECKS = ("주장", "반례", "조건", "대안", "입장")  # 주장·근거, 반례 대응, 조건·한계, 대안 비교, 입장 정리
@@ -448,6 +453,24 @@ def set_output(**kv):
             f.write(f"{k}={v}\n")
 
 
+def loading_body(kind):
+    """CodeRabbit-style placeholder: an animated ASCII coffee mug (assets/loading.svg) and what the AI is doing."""
+    img = f"https://raw.githubusercontent.com/{os.environ.get('GITHUB_REPOSITORY', '')}/main/assets/loading.svg"
+    return (f'{LOADING_MARK}\n> [!NOTE]\n> <img src="{img}" width="256" alt="커피가 채워지는 머그잔">\n>\n'
+            f"> {LOADING_TEXT[kind]}. 1~2분 걸릴 수 있습니다. 끝나면 이 자리가 결과로 바뀝니다.\n")
+
+
+def check_only(kind):
+    """CHECK=1 run: the AI call comes next, so write the loading text, output its path and stop.
+    The workflow shows it only then, so a run with nothing to do never flashes a loading comment."""
+    if not os.environ.get("CHECK"):
+        return False
+    path = Path(os.environ.get("RUNNER_TEMP") or tempfile.gettempdir()) / "loading.md"
+    path.write_text(loading_body(kind), encoding="utf-8")
+    set_output(loading=str(path))
+    return True
+
+
 def cmd_topic():
     now = datetime.now(KST)
     day = now.strftime("%Y-%m-%d")
@@ -472,6 +495,8 @@ def cmd_topic():
     if category not in cats:
         sys.exit(f"Unknown category {category!r}. Add it to config.json first. Valid: {', '.join(cats)}")
     keyword = os.environ.get("KEYWORD", "").strip()
+    if check_only("topic"):
+        return
 
     request = (
         f"주 분야 (primary category): {category}\n"
@@ -530,10 +555,11 @@ def is_bot(login):
 
 
 def thread_comments(thread, owner):
-    """Owner and bot comments only; strangers on a public Issue are ignored."""
+    """Owner and bot comments only; strangers on a public Issue are ignored.
+    A loading comment left by a cancelled run is not a turn."""
     for c in thread.get("comments", []):
         login = (c.get("author") or {}).get("login", "")
-        if login == owner or is_bot(login):
+        if (login == owner or is_bot(login)) and LOADING_MARK not in c.get("body", ""):
             yield login, c
 
 
@@ -670,6 +696,8 @@ def cmd_reply(thread_path, out_path):
         system = with_profile(reply_system(thread, owner, commands), cfg)
     except ValueError as e:
         sys.exit(str(e))
+    if check_only("reply"):
+        return
     text, model = chat(system, messages, providers, mode)
     body, checked = split_progress(text)
     if checked is not None:  # off-format progress line: leave progress out of this reply
@@ -719,6 +747,8 @@ def write_conclusion(thread, owner, mine, out_path):
         system = with_profile((PROMPTS / "conclusion.md").read_text(encoding="utf-8"), cfg)
     except ValueError as e:
         sys.exit(str(e))
+    if check_only("conclusion"):
+        return
     if mine:
         system += ("\n\n## 사용자가 직접 쓴 결론\n\n"
                    f"{mine}\n\n결론 문장은 사용자가 이미 썼다. conclusion 필드는 빈 문자열로 두고, "

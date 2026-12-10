@@ -1,6 +1,7 @@
 """Plain-assert self-check for journal.py. Run: python scripts/test_journal.py"""
 import json
 import tempfile
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import journal
@@ -476,6 +477,40 @@ def test_reply_progress_and_end():
     ended = {**THREAD, "comments": [comment("me", "1"), comment("me", "/end")]}
     assert run_with_fake_chat(journal.cmd_reply, ended, []) is None  # the conclude job handles /end
     assert run_with_fake_chat(journal.cmd_conclude, thread, []) is None  # latest comment is not /end
+
+
+def test_loading():
+    # A loading comment left by a cancelled run is not an AI turn
+    loading = comment("github-actions", journal.loading_body("reply"))
+    assert journal.build_messages({**THREAD, "comments": THREAD["comments"] + [loading]}, "me") == \
+        journal.build_messages(THREAD, "me")
+
+    # CHECK=1 stops before chat() (no answers scripted: calling it would raise) and reports the loading text
+    keys = ("CHECK", "GITHUB_OUTPUT", "RUNNER_TEMP")
+    old = {k: journal.os.environ.get(k) for k in keys}
+    with tempfile.TemporaryDirectory() as d:
+        out = Path(d) / "github_output"
+        journal.os.environ.update(CHECK="1", GITHUB_OUTPUT=str(out), RUNNER_TEMP=d)
+        try:
+            ended = {**THREAD, "comments": [comment("me", "1"), comment("me", "/end")]}
+            assert run_with_fake_chat(journal.cmd_reply, ended, []) is None and not out.exists()  # no work, no loading
+            assert run_with_fake_chat(journal.cmd_reply, THREAD, []) is None  # wrote no reply
+            assert out.read_text(encoding="utf-8") == f"loading={Path(d) / 'loading.md'}\n"
+            text = (Path(d) / "loading.md").read_text(encoding="utf-8")
+            assert text.startswith(journal.LOADING_MARK) and "반론을 준비하는 중" in text and "loading.svg" in text
+            assert run_with_fake_chat(journal.cmd_conclude, ended, []) is None
+            assert "결론을 정리하는 중" in (Path(d) / "loading.md").read_text(encoding="utf-8")
+        finally:
+            for k, v in old.items():
+                if v is None:
+                    journal.os.environ.pop(k, None)
+                else:
+                    journal.os.environ[k] = v
+
+    # The animation is well-formed SVG with frames that switch on
+    svg = ET.parse(journal.ROOT / "assets" / "loading.svg").getroot()
+    assert svg.tag == "{http://www.w3.org/2000/svg}svg" and "@keyframes" in svg.find("{*}style").text
+    assert len([t for t in svg.iter("{http://www.w3.org/2000/svg}text") if "f " in t.get("class", "")]) >= 2
 
 
 CONCLUSION = {"conclusion": "캐시는 정합성 요구가 약한 읽기에만 쓴다.", "reasons": ["읽기 비율이 높다"],

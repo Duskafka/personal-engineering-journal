@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="178" viewBox="0 0 256 178" role="img">
+<title>Coffee filling a mug (loading)</title>
+<!-- ASCII-art loading animation: coffee pours into the mug row by row, then steam rises. 6 steps x 0.5s.
+     Every text has textLength = characters x 10px, so the art lines up whatever monospace font the viewer has. -->
+<style>
+text{font:bold 16px ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace;white-space:pre;fill:#C8803C}
+.mug{fill:#8B949E}.steam{fill:#8B949E;fill-opacity:.8}
+.f{opacity:0;animation:3s step-end infinite}
+.drip{animation-name:drip}.c6{animation-name:c6}.c5{animation-name:c5}.c4{animation-name:c4}.c3{animation-name:c3}
+.sa{animation-name:sa}.sb{animation-name:sb}
+@keyframes drip{0%{opacity:1}66.667%{opacity:0}}
+@keyframes c6{0%{opacity:0}16.667%{opacity:1}}
+@keyframes c5{0%{opacity:0}33.333%{opacity:1}}
+@keyframes c4{0%{opacity:0}50%{opacity:1}}
+@keyframes c3{0%{opacity:0}66.667%{opacity:1}}
+@keyframes sa{0%{opacity:0}66.667%{opacity:1}83.333%{opacity:0}}
+@keyframes sb{0%{opacity:0}83.333%{opacity:1}}
+</style>
+<text x="48" y="58" textLength="160" class="mug">.______________.</text>
+<text x="48" y="76" textLength="10" class="mug">|</text>
+<text x="198" y="76" textLength="30" class="mug">|__</text>
+<text x="48" y="94" textLength="10" class="mug">|</text>
+<text x="198" y="94" textLength="40" class="mug">|  |</text>
+<text x="48" y="112" textLength="10" class="mug">|</text>
+<text x="198" y="112" textLength="40" class="mug">|  |</text>
+<text x="48" y="130" textLength="10" class="mug">|</text>
+<text x="198" y="130" textLength="40" class="mug">|__|</text>
+<text x="48" y="148" textLength="160" class="mug">\______________/</text>
+<text x="28" y="166" textLength="200" class="mug">'------------------'</text>
+<text x="118" y="22" textLength="10" class="f drip">|</text>
+<text x="118" y="40" textLength="10" class="f drip">|</text>
+<text x="58" y="130" textLength="140" class="f c6">~~~~~~~~~~~~~~</text>
+<text x="58" y="112" textLength="140" class="f c5">~~~~~~~~~~~~~~</text>
+<text x="58" y="94" textLength="140" class="f c4">~~~~~~~~~~~~~~</text>
+<text x="58" y="76" textLength="140" class="f c3">~~~~~~~~~~~~~~</text>
+<text x="88" y="22" textLength="50" class="f steam sa">(   (</text>
+<text x="98" y="40" textLength="50" class="f steam sa">)   )</text>
+<text x="98" y="22" textLength="50" class="f steam sb">)   )</text>
+<text x="88" y="40" textLength="50" class="f steam sb">(   (</text>
+</svg>

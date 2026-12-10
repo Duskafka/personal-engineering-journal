@@ -64,8 +64,41 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: echo "count=$(gh issue list --label topic --state open --limit 500 --json number --jq length)" >> "$GITHUB_OUTPUT"
 
+      # 로딩 표시 (README '로딩 표시'): 주제를 만들 차례면 커피 머그잔 로딩부터 보이고, 주제가 나오면 그 Issue를 주제로 바꾼다.
+      # Check는 AI를 부르기 직전에 멈춘다. 요일 제외·밀린 주제처럼 만들지 않는 실행에서는 아무것도 띄우지 않는다
+      - name: Check
+        id: check
+        env:
+          CHECK: 1
+          EVENT_NAME: ${{ github.event_name }}
+          CATEGORY: ${{ steps.req.outputs.category || inputs.category }}
+          KEYWORD: ${{ steps.req.outputs.keyword || inputs.keyword }}
+          DIFFICULTY: ${{ steps.req.outputs.difficulty || inputs.difficulty }}
+          OPEN_TOPICS: ${{ steps.open.outputs.count }}
+        run: python3 scripts/journal.py topic
+
+      # 요청 Issue는 본문을 로딩으로 바꾼다 (원문은 $RUNNER_TEMP/request.md, 실패하면 되돌림).
+      # 예약·수동 실행은 로딩 Issue를 먼저 연다. 라벨은 주제가 나온 뒤에 붙인다: Count open topics와 archive Job에 걸리지 않게
+      - name: Show loading
+        id: loading
+        if: steps.check.outputs.loading
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LOADING: ${{ steps.check.outputs.loading }}
+          NUMBER: ${{ github.event.issue.number }} # 요청 Issue일 때만 값이 있음
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          if [ -n "$NUMBER" ]; then
+            gh issue edit "$NUMBER" --body-file "$LOADING"
+          else
+            url=$(gh issue create --title "[$(TZ=Asia/Seoul date +%F)] 오늘의 주제를 고르는 중…" --body-file "$LOADING" --assignee "$OWNER")
+            NUMBER=${url##*/}
+          fi
+          echo "number=$NUMBER" >> "$GITHUB_OUTPUT"
+
       - name: Generate topic
         id: topic
+        if: steps.loading.outputs.number
         env:
           # AI provider 키. 등록하지 않은 Secret은 빈 값이 됨 (순서와 모드는 config.json provider_order, provider_mode)
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -81,7 +114,7 @@ jobs:
           OPEN_TOPICS: ${{ steps.open.outputs.count }} # 예약 실행에서만 사용 (config.json max_open_topics)
         run: python3 scripts/journal.py topic
 
-      - name: Commit topic and open issue
+      - name: Commit topic and update issue
         if: steps.topic.outputs.path != ''
         env:
           GH_TOKEN: ${{ github.token }}
@@ -89,8 +122,9 @@ jobs:
           TITLE: ${{ steps.topic.outputs.title }}
           ISSUE_BODY: ${{ steps.topic.outputs.issue_body }}
           LABELS: ${{ steps.topic.outputs.labels }} # topic,<category>,... (validated against config.json)
-          NUMBER: ${{ github.event.issue.number }}  # 요청 Issue일 때만 값이 있음
-          OWNER: ${{ github.repository_owner }}     # 주제 Issue 담당자
+          NUMBER: ${{ steps.loading.outputs.number }} # 로딩을 띄운 Issue (요청 Issue 또는 새로 연 Issue)
+          REQUEST: ${{ github.event.issue.number }}   # 요청 Issue일 때만 값이 있음
+          OWNER: ${{ github.repository_owner }}       # 주제 Issue 담당자
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
@@ -102,12 +136,8 @@ jobs:
           for l in $(echo "$LABELS" | tr ',' ' '); do
             [ "$l" = topic ] || gh label create "$l" --color 1D76DB 2>/dev/null || true
           done
-          if [ -n "$NUMBER" ]; then
-            # 요청 Issue를 그대로 주제 Issue로 바꾼다
-            gh issue edit "$NUMBER" --title "$TITLE" --body-file "$ISSUE_BODY" --add-label "$LABELS" --remove-label request --add-assignee "$OWNER"
-          else
-            gh issue create --title "$TITLE" --label "$LABELS" --body-file "$ISSUE_BODY" --assignee "$OWNER"
-          fi
+          # 로딩 Issue를 주제 Issue로 바꾼다. 요청 Issue면 request 라벨도 뗀다 (따옴표 없는 확장: 값이 있을 때만 두 인자가 됨)
+          gh issue edit "$NUMBER" --title "$TITLE" --body-file "$ISSUE_BODY" --add-label "$LABELS" --add-assignee "$OWNER" ${REQUEST:+--remove-label request}
 
       # 주제를 만들지 않은 예약 실행(요일 제외, 밀린 주제, 오늘 이미 있음)에도 주 연속 기록이 맞도록 카드만 갱신
       - name: Refresh card
@@ -119,11 +149,21 @@ jobs:
           git add stats/ BADGES.md topics/README.md docs/
           git diff --cached --quiet || { git commit -m "stats: refresh card"; git push; }
 
-      - name: Report request failure
-        if: failure() && github.event_name == 'issues'
+      # 요청 Issue: 로딩으로 바꾼 본문을 원래 요청으로 되돌리고 실패를 알린다.
+      # 예약·수동 실행: 먼저 연 로딩 Issue를 실패 안내로 바꾸고 not planned로 닫는다 (라벨이 없어 archive Job은 돌지 않음)
+      - name: Report failure
+        if: failure() || cancelled()
         env:
           GH_TOKEN: ${{ github.token }}
-          NUMBER: ${{ github.event.issue.number }}
+          NUMBER: ${{ steps.loading.outputs.number }}
+          REQUEST: ${{ github.event.issue.number }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          gh issue comment "$NUMBER" --body "주제를 만들지 못했습니다. 실행 로그에서 원인을 확인하세요: $RUN_URL"
+          msg="주제를 만들지 못했습니다. 실행 로그에서 원인을 확인하세요: $RUN_URL"
+          if [ -n "$REQUEST" ]; then
+            [ -z "$NUMBER" ] || gh issue edit "$REQUEST" --body-file "$RUNNER_TEMP/request.md"
+            gh issue comment "$REQUEST" --body "$msg"
+          elif [ -n "$NUMBER" ]; then
+            gh issue edit "$NUMBER" --title "[$(TZ=Asia/Seoul date +%F)] 주제 생성 실패" --body "$msg"
+            gh issue close "$NUMBER" --reason "not planned"
+          fi
