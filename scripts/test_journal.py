@@ -552,6 +552,7 @@ def test_reply_progress_and_end():
     thread = {**THREAD, "comments": [comment("me", "1"), comment("me", "2"), met, comment("me", "3")]}
     out = run_with_fake_chat(journal.cmd_reply, thread, ["지금은 무엇을 고르고, 왜 달라졌는가?"])
     assert "## 이번 답글: 수렴" in SYSTEMS[0] and "확신도" not in SYSTEMS[0]
+    assert "AI의 생각을 물었으면" in SYSTEMS[0] and "## AI의 생각을 물을 때" in SYSTEMS[0]  # '너라면?' still answered
     assert "Close with comment" in out and "<!-- phase: converge -->" in out and "target" not in out
     thread["comments"] += [comment("github-actions", out), comment("me", "B를 고른다")]
     out = run_with_fake_chat(journal.cmd_reply, thread, [])  # no AI call

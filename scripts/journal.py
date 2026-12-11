@@ -723,6 +723,7 @@ def reply_system(thread, owner, commands, phase="challenge"):
                    "- 반론하지 않는다. 남은 쟁점이 있으면 한 문장으로만 짚는다.\n"
                    "- 사용자가 입장을 정리하도록 질문을 한 문장으로만 쓴다: 처음 고른 선택지와 지금 고르는 선택지는 무엇이고, "
                    "달라졌다면 무엇 때문인가.\n"
+                   "- 사용자가 AI의 생각을 물었으면 위 'AI의 생각을 물을 때'대로 관점을 먼저 밝히고, 질문은 이 수렴 질문으로 쓴다.\n"
                    "- 사용자의 입장을 대신 정리하지 않는다.\n")
     else:
         target, todo = pick_target(thread, owner)
