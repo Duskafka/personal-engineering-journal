@@ -625,7 +625,7 @@ def test_loading():
 
 
 CONCLUSION ={"conclusion": "캐시는 정합성 요구가 약한 읽기에만 쓴다.", "reasons": ["읽기 비율이 높다"],
-              "conditions": ["쓰기가 잦으면 틀린다"], "changes": "", "to_study": ["Outbox 패턴"],
+              "corrections": [], "conditions": ["쓰기가 잦으면 틀린다"], "changes": "", "to_study": ["Outbox 패턴"],
               "supplement": ["캐시 스탬피드는?"]}
 
 
@@ -633,12 +633,20 @@ def test_conclusion():
     assert journal.parse_conclusion(json.dumps(CONCLUSION), "") == CONCLUSION
     no_study = {k: v for k, v in CONCLUSION.items() if k != "to_study"}
     for bad in ({**CONCLUSION, "reasons": "x"}, {**CONCLUSION, "supplement": [""]}, {**CONCLUSION, "changes": None},
-                {**CONCLUSION, "conclusion": " "}, no_study):
+                {**CONCLUSION, "conclusion": " "}, no_study, {**CONCLUSION, "corrections": "x"},
+                {**CONCLUSION, "corrections": [1]}):
         assert raises(journal.parse_conclusion, json.dumps(bad), ""), bad
     assert journal.parse_conclusion(json.dumps({**CONCLUSION, "conclusion": ""}), "내 결론")  # mine fills it
+    no_fix = {k: v for k, v in CONCLUSION.items() if k != "corrections"}
+    assert journal.parse_conclusion(json.dumps(no_fix), "")["corrections"] == []  # left out: nothing to correct
 
     ai = journal.render_conclusion(CONCLUSION, "", "fake/m")
-    assert ai.startswith("## 결론\n\n캐시는 정합성 요구가 약한 읽기에만 쓴다.\n\n**근거**\n\n- 읽기 비율이 높다")
+    assert ai.startswith("## 결론\n\n캐시는 정합성 요구가 약한 읽기에만 쓴다.\n\n**근거**\n\n- 읽기 비율이 높다\n\n**적용 조건과 한계**")
+    assert "사실 확인" not in ai  # nothing to correct: no block, not '없음'
+    fixed = journal.render_conclusion({**CONCLUSION, "corrections": ["'WebFlux에서는 JPA를 못 쓴다' →  별도 스레드에서는 쓸 수 있다"]},
+                                      "", "m")
+    assert ("**근거**\n\n- 읽기 비율이 높다\n\n**AI 사실 확인**\n\n"
+            "- 'WebFlux에서는 JPA를 못 쓴다' → 별도 스레드에서는 쓸 수 있다\n\n**적용 조건과 한계**") in fixed
     assert "**처음과 달라진 점**\n\n토론에서 다루지 않음" in ai and "AI가 토론에서 정리" in ai
     assert "확신도" not in ai and "**다음에 공부할 것**\n\n- Outbox 패턴" in ai
     assert "**다음에 공부할 것**\n\n- 없음" in journal.render_conclusion({**CONCLUSION, "to_study": []}, "", "m")

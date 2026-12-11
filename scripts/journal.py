@@ -795,12 +795,13 @@ def cmd_reply(thread_path, out_path):
     Path(out_path).write_text(body + signature(model), encoding="utf-8")
 
 
-CONCLUSION_LISTS = ("reasons", "conditions", "to_study", "supplement")
+CONCLUSION_LISTS = ("reasons", "corrections", "conditions", "to_study", "supplement")
 
 
 def parse_conclusion(text, mine):
     """Validate the conclusion JSON. 'conclusion' may be empty only when I wrote it myself (mine)."""
     c = json_object(text)
+    c.setdefault("corrections", [])  # the newest field: a model that leaves it out found nothing to correct
     for f in ("conclusion", "changes"):
         if not isinstance(c.get(f), str):
             raise ValueError(f"{f} must be a string")
@@ -818,9 +819,12 @@ def render_conclusion(c, mine, model):
     def items(xs, empty):
         return "\n".join(f"- {' '.join(x.split())}" for x in xs) or f"- {empty}"
 
+    # No block at all when there is nothing to correct: '없음' would read as 'the AI checked every fact'.
+    fixes = f"**AI 사실 확인**\n\n{items(c['corrections'], '')}\n\n" if c["corrections"] else ""
     return (
         f"{CONCLUSION_HEADER}\n\n{(mine or c['conclusion']).strip()}\n\n"
         f"**근거**\n\n{items(c['reasons'], '토론에서 다루지 않음')}\n\n"
+        f"{fixes}"
         f"**적용 조건과 한계**\n\n{items(c['conditions'], '토론에서 다루지 않음')}\n\n"
         f"**처음과 달라진 점**\n\n{c['changes'].strip() or '토론에서 다루지 않음'}\n\n"
         f"**다음에 공부할 것**\n\n{items(c['to_study'], '없음')}\n\n"
