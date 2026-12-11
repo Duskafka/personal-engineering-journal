@@ -31,4 +31,4 @@ model: "copilot/auto"
 
 > 원본 Issue: https://github.com/Duskafka/personal-engineering-journal/issues/3
 >
-> 완료: 2026-12-11
+> 건너뜀: 2026-12-11
