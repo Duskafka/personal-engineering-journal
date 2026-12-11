@@ -13,7 +13,7 @@ layout: default
 
 # 주제 색인
 
-완료 3 · 진행 중 2 · 주 연속 1주 · 내 댓글 12 · 평균 토론 턴 4.0
+완료 4 · 진행 중 1 · 주 연속 1주 · 내 댓글 20 · 평균 토론 턴 5.0
 
 ## spring (1)
 
@@ -31,7 +31,7 @@ layout: default
 
 | 날짜 | 주제 | 난이도 | 상태 | 내 댓글 | 결론 |
 |---|---|---|---|---|---|
-| 2026-12-11 | [외부 응답을 기다리는 연결이 많아지는 Spring Boot 서비스에서 블로킹 스레드 방식과 논블로킹 이벤트 루프 방식 중 무엇을 선택할까?](https://github.com/Duskafka/personal-engineering-journal/blob/main/topics/2026/12/2026-12-11-blocking-vs-nonblocking-io.md) | 중급 | 진행 중 | - | - |
+| 2026-12-11 | [외부 응답을 기다리는 연결이 많아지는 Spring Boot 서비스에서 블로킹 스레드 방식과 논블로킹 이벤트 루프 방식 중 무엇을 선택할까?](https://github.com/Duskafka/personal-engineering-journal/blob/main/topics/2026/12/2026-12-11-blocking-vs-nonblocking-io.md) | 중급 | 완료 12-12 | 8 | 서버가 감당할 대기 요청 수를 먼저 제한하는 게 좋을 것 같아. 사용자에게는 기다려달라고 UI를 띄우주면… |
 
 ## testing (2)
 
