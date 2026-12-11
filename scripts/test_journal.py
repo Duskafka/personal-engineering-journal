@@ -455,6 +455,25 @@ def test_reply_phase():
     assert counted(comment("me", "/hint 1"), bot(two), comment("me", "2")) == "converge"
 
 
+def test_pick_target():
+    def pick(*bots):  # bot replies as (met items, aimed item)
+        cs = [comment("github-actions", journal.progress_block(met) + (f"<!-- target: {t} -->" if t else ""))
+              for met, t in bots]
+        return journal.pick_target({**THREAD, "comments": [comment("me", "1"), *cs]}, "me")
+
+    assert pick() == ("주장", ["주장", "반례", "조건", "대안"])
+    assert pick(({"주장"}, None))[0] == "반례"
+    # 반례 stays unmet: the next reply moves on to 조건 instead of a 4th 반례 in a row, then comes back
+    assert pick(({"주장"}, "반례"))[0] == "조건"
+    assert pick(({"주장"}, "반례"), ({"주장"}, "조건"))[0] == "반례"
+    assert pick(({"주장", "조건", "대안"}, "반례"))[0] == "반례"  # the only one left
+    assert pick(({"주장", "반례", "조건", "대안"}, "반례")) == (None, [])
+    assert journal.reply_tone({}) == journal.reply_tone({"reply_tone": "존댓말"})  # default
+    assert "반말(~해, ~야)" in journal.reply_tone({"reply_tone": "반말"})
+    assert raises(journal.reply_tone, {"reply_tone": "사투리"})
+    journal.reply_tone(json.loads((journal.ROOT / "config.json").read_text(encoding="utf-8")))
+
+
 def test_converge_answer():
     asked = [comment("me", "1"), comment("github-actions", f"q\n\n{journal.CONVERGE_MARK}")]
     close = comment("github-actions", f"{journal.CLOSE_TEXT}\n\n{journal.CLOSE_MARK}")
@@ -514,8 +533,10 @@ def test_reply_progress_and_end():
     thread = {**THREAD, "comments": [comment("me", "1"), earlier, comment("me", "2")]}
     out = run_with_fake_chat(journal.cmd_reply, thread, [rule_line])
     assert "## 사용자\n\n- 경력:" in SYSTEMS[0]  # the reply knows my experience and stack
-    assert "아직 채우지 못한 항목: 주장, 반례, 조건." in SYSTEMS[0]  # 대안 was met before
+    assert "## 이번 답글이 겨냥할 항목\n\n주장. 아직 채우지 못한 항목은 주장, 반례, 조건이다" in SYSTEMS[0]  # 대안 met
+    assert "## 말투\n\n존댓말" in SYSTEMS[0]  # config.json reply_tone
     assert out.startswith("반론\n\n<!-- progress: 11110 -->") and "진행도:" not in out  # 3 from AI + 대안 before
+    assert "<!-- target: 주장 -->" in out  # what this reply aimed at
     assert "phase" not in out and out.rstrip().endswith("<sub>— `fake/m`</sub>")
     out = run_with_fake_chat(journal.cmd_reply, thread, ["형식을 어긴 답글"])
     assert out.startswith("형식을 어긴 답글") and "progress" not in out  # progress left out, reply still posted

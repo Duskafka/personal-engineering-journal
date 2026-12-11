@@ -95,6 +95,9 @@ PROGRESS_MARK = re.compile(r"<!-- progress: ([01]{5}) -->")
 # Discussion phases (Kaner's diamond: diverge, converge, close), kept as hidden marks in the bot replies
 PHASE_MARK = re.compile(r"<!-- phase: (converge|close) -->")
 TARGETS = CHECKS[:4]  # what a challenge reply aims at; 입장 is the converge question's job
+TARGET_MARK = re.compile(r"<!-- target: (\S+) -->")  # the item a challenge reply aimed at, see pick_target
+TONES = {"반말": "반말(~해, ~야)로 쓴다.", "존댓말": "존댓말(~해요, ~입니다)로 쓴다.",
+         "평서체": "평서체(~다)로 쓰고, 질문은 '~는가?'로 끝낸다."}  # config.json reply_tone
 CONVERGE_MARK = "<!-- phase: converge -->"
 CLOSE_MARK = "<!-- phase: close -->"
 CONVERGE_NOTE = ("\n\n> 답을 댓글로 쓰면 됩니다. 답을 쓴 뒤 다른 댓글 없이 Issue를 Close하면(또는 댓글창에 쓰고 "
@@ -722,12 +725,30 @@ def reply_system(thread, owner, commands, phase="challenge"):
                    "달라졌다면 무엇 때문인가.\n"
                    "- 사용자의 입장을 대신 정리하지 않는다.\n")
     else:
-        todo = [k for k in TARGETS if k not in previous_progress(thread, owner)]
-        if todo:
+        target, todo = pick_target(thread, owner)
+        if target:
             system += ("\n\n## 이번 답글이 겨냥할 항목\n\n"
-                       f"아직 채우지 못한 항목: {', '.join(todo)}. 지난 답글까지의 판정이다. "
-                       "이번 댓글로 이미 채웠다면 다음 항목을 겨냥한다.\n")
+                       f"{target}. 아직 채우지 못한 항목은 {', '.join(todo)}이다 (지난 답글까지의 판정). "
+                       "이번 댓글로 이미 채웠다면 남은 다른 항목을 겨냥한다.\n")
     return system
+
+
+def pick_target(thread, owner):
+    """(item, items not met yet) for a plain challenge reply: the first item not met yet, skipping the one
+    the last challenge reply aimed at while another is left, so one item the model keeps judging unmet
+    cannot pin the whole discussion to the same point."""
+    todo = [k for k in TARGETS if k not in previous_progress(thread, owner)]
+    aimed = [m for login, c in thread_comments(thread, owner) if is_bot(login) for m in TARGET_MARK.findall(c["body"])]
+    last = aimed[-1] if aimed else None
+    return next((k for k in todo if k != last), todo[0] if todo else None), todo
+
+
+def reply_tone(cfg):
+    """System prompt section for config.json reply_tone (default 존댓말), so replies never mix registers."""
+    tone = cfg.get("reply_tone", "존댓말")
+    if tone not in TONES:
+        raise ValueError(f"config.json: reply_tone must be one of {', '.join(TONES)}, got {tone!r}")
+    return f"\n## 말투\n\n{TONES[tone]} 토론 내내 다른 말투를 섞지 않는다.\n"
 
 
 def cmd_reply(thread_path, out_path):
@@ -746,7 +767,7 @@ def cmd_reply(thread_path, out_path):
         providers, mode = load_providers(cfg)
         command = split_command(latest_mine(thread, owner) or "", commands)[0]
         phase = reply_phase(thread, owner, load_wrap_up(cfg), command, commands)
-        system = with_profile(reply_system(thread, owner, commands, phase), cfg)
+        system = with_profile(reply_system(thread, owner, commands, phase), cfg) + reply_tone(cfg)
     except ValueError as e:
         sys.exit(str(e))
     if check_only("reply"):
@@ -766,6 +787,9 @@ def cmd_reply(thread_path, out_path):
                         "반론은 평서문으로 바꾸고, 질문은 마지막 한 문장만 남긴다.\n")
     if checked is not None:  # off-format progress line: leave progress out of this reply
         body += progress_block(checked | previous_progress(thread, owner))
+    target = pick_target(thread, owner)[0] if phase == "challenge" and not command else None
+    if target:  # what this reply aimed at, so the next one moves on
+        body += f"\n\n<!-- target: {target} -->"
     if phase == "converge":
         body += f"{CONVERGE_NOTE}\n\n{CONVERGE_MARK}"
     Path(out_path).write_text(body + signature(model), encoding="utf-8")
