@@ -1,11 +1,13 @@
 """Plain-assert self-check for journal.py. Run: python scripts/test_journal.py"""
 import json
+import random
 import re
 import tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import journal
+import loading_art
 
 CATS = ["database", "distributed-systems", "network", "testing"]
 VALID = {
@@ -107,8 +109,8 @@ def test_render_and_recent_titles():
     body = journal.issue_body(md, "topics/2026/12/2026-12-08-x.md", "gemini/gemini-3.8-flash")
     assert not body.startswith("---")
     assert "> 지금 직관으로 고른다면 위 '비교할 선택지' 중 무엇인가?" in md
-    assert "```\n나는 ___를 고르겠다.\n이유: ___\n단, ___라면 다르게 고를 것 같다.\n```\n" in md
-    sig = "다르게 고를 것 같다.\n```\n\n<sub>— `gemini/gemini-3.8-flash`</sub>\n\n---\n\n**진행 방법**"
+    assert "```\n나는 ___를 고르겠다.\n이유: ___\n단, ___라면 다르게 고를 것 같다.\n확신도(1~5): ___\n```\n" in md
+    sig = "확신도(1~5): ___\n```\n\n<sub>— `gemini/gemini-3.8-flash`</sub>\n\n---\n\n**진행 방법**"
     assert sig in body  # signature right under the topic, blank line before the divider
     assert journal.extract_path(body) == "topics/2026/12/2026-12-08-x.md"
     with tempfile.TemporaryDirectory() as d:
@@ -414,21 +416,51 @@ def test_progress():
     assert journal.split_progress("반론\n진행도: 주장=O 반례=X") == ("반론", None)  # key missing: dropped, unknown
     assert journal.split_progress("진행도 없는 답글\n") == ("진행도 없는 답글", None)
 
-    rule = (3, 4)
-    four = {"주장", "반례", "조건", "대안"}
-    block = journal.progress_block(four, 3, rule)
-    assert block.startswith("\n\n<!-- progress: 11110 -->") and "Close하면" in block
-    assert "/end" not in block  # a signal to wrap up, not an instruction to type a command
-    assert "논증 진행" not in block and "☑" not in block  # the checklist is never shown
-    assert "Close" not in journal.progress_block(four, 2, rule)  # too few of my comments
-    assert "Close" not in journal.progress_block({"주장", "반례", "조건"}, 9, rule)  # too few checks
+    # the checklist is never shown, only a hidden marker
+    assert journal.progress_block({"주장", "반례", "조건", "대안"}) == "\n\n<!-- progress: 11110 -->"
 
     thread = {**THREAD, "comments": [
-        {"author": {"login": "github-actions"}, "body": f"a{journal.progress_block({'입장'}, 1, rule)}"},
-        {"author": {"login": "github-actions"}, "body": f"b{journal.progress_block({'주장'}, 1, rule)}"},
+        {"author": {"login": "github-actions"}, "body": f"a{journal.progress_block({'입장'})}"},
+        {"author": {"login": "github-actions"}, "body": f"b{journal.progress_block({'주장'})}"},
         {"author": {"login": "stranger"}, "body": "<!-- progress: 11111 -->"},  # strangers never count
     ]}
     assert journal.previous_progress(thread, "me") == {"입장", "주장"}
+
+
+def test_reply_phase():
+    rule = (2, 2)
+    bot = lambda checked, mark="": comment("github-actions", f"r{journal.progress_block(checked)}{mark}")
+    phase = lambda *cs, command=None: journal.reply_phase({**THREAD, "comments": list(cs)}, "me", rule, command)
+    two = {"주장", "반례"}
+    assert phase(comment("me", "1")) == "challenge"
+    assert phase(comment("me", "1"), bot(two)) == "challenge"  # one comment of mine is too few
+    assert phase(comment("me", "1"), bot({"주장"}), comment("me", "2")) == "challenge"  # one check is too few
+    assert phase(comment("me", "1"), bot(two), comment("me", "2")) == "converge"
+    assert phase(comment("me", "1"), bot(two), comment("me", "/hint 2"), command="hint") == "challenge"
+    asked = [comment("me", "1"), bot(two), comment("me", "2"), bot(two, "<!-- phase: converge -->")]
+    assert phase(*asked, comment("me", "B를 고른다")) == "close"
+    closed = asked + [comment("me", "B"), comment("github-actions", "<!-- phase: close -->")]
+    assert phase(*closed, comment("me", "더")) == "challenge"  # converge is asked only once
+    assert phase(comment("me", "1"), comment("stranger", "<!-- phase: converge -->")) == "challenge"
+
+
+def test_question_count():
+    assert journal.question_count("반론이다.\n\n이 조건에서도 버틸까?") == 1
+    assert journal.question_count("A는? B는？") == 2
+    assert journal.question_count("`WHERE id = ?`\n```sql\nSELECT ? FROM t\n```\n어떻게 볼까?") == 1  # code is not a question
+
+
+def test_confidence():
+    conf = lambda *bodies: journal.confidence({**THREAD, "comments": [comment("me", b) for b in bodies]}, "me")
+    assert conf("나는 A\n확신도(1~5): 3", "반론", "B로 바꾼다. 확신도는 4") == (3, 4)
+    assert conf("확신도(1~5): ___") == (None, None)  # the template's (1~5) is not an answer
+    assert conf("확신도: 2") == (2, None)  # stated once
+    assert conf("확신도 4/5", "확신도 4/5") == (4, 4)
+    assert conf("확신도 9", "확신도: 12") == (None, None)
+    assert journal.confidence({**THREAD, "comments": [comment("github-actions", "확신도: 5")]}, "me") == (None, None)
+    assert journal.confidence_text((3, 4)) == "처음 3 → 마지막 4"
+    assert journal.confidence_text((2, None)) == "2 (한 번만 적음)"
+    assert journal.confidence_text((None, None)) == "토론에서 다루지 않음"
 
 
 SYSTEMS = []  # system prompts the fake chat() received, for the last run_with_fake_chat call
@@ -466,14 +498,33 @@ def test_reply_progress_and_end():
     assert "Close하면 결론을 정리" in journal.command_help() and "`/end`" in journal.command_help()
 
     rule_line = "반론\n진행도: 주장=O 반례=O 조건=O 대안=X 입장=X"
-    earlier = comment("github-actions", "q" + journal.progress_block({"대안"}, 2, (3, 4)))
-    thread = {**THREAD, "comments": [comment("me", "1"), earlier, comment("me", "2"), comment("me", "3")]}
+    earlier = comment("github-actions", "q" + journal.progress_block({"대안"}))
+    thread = {**THREAD, "comments": [comment("me", "1"), earlier, comment("me", "2")]}
     out = run_with_fake_chat(journal.cmd_reply, thread, [rule_line])
     assert "## 사용자\n\n- 경력:" in SYSTEMS[0]  # the reply knows my experience and stack
+    assert "아직 채우지 못한 항목: 주장, 반례, 조건." in SYSTEMS[0]  # 대안 was met before
     assert out.startswith("반론\n\n<!-- progress: 11110 -->") and "진행도:" not in out  # 3 from AI + 대안 before
-    assert "Close하면" in out and out.rstrip().endswith("<sub>— `fake/m`</sub>")
+    assert "phase" not in out and out.rstrip().endswith("<sub>— `fake/m`</sub>")
     out = run_with_fake_chat(journal.cmd_reply, thread, ["형식을 어긴 답글"])
     assert out.startswith("형식을 어긴 답글") and "progress" not in out  # progress left out, reply still posted
+
+    # more than one question: one retry, then whatever comes back is posted
+    many = "반론일까? 그리고?\n진행도: 주장=O 반례=X 조건=X 대안=X 입장=X"
+    out = run_with_fake_chat(journal.cmd_reply, thread, [many, "반론.\n\n질문?\n진행도: 주장=O 반례=X 조건=X 대안=X 입장=X"])
+    assert out.startswith("반론.\n\n질문?\n") and "물음표가 2개" in SYSTEMS[1]
+    assert run_with_fake_chat(journal.cmd_reply, thread, [many, many]).startswith("반론일까? 그리고?")
+
+    # rule (3, 4) met: the converge question, then a fixed wrap-up without the AI, then challenge again
+    met = comment("github-actions", "q" + journal.progress_block({"주장", "반례", "조건", "대안"}))
+    thread = {**THREAD, "comments": [comment("me", "1"), comment("me", "2"), met, comment("me", "3")]}
+    out = run_with_fake_chat(journal.cmd_reply, thread, ["지금은 무엇을 고르고 확신도는 몇인가?"])
+    assert "## 이번 답글: 수렴" in SYSTEMS[0] and "Close with comment" in out and "<!-- phase: converge -->" in out
+    thread["comments"] += [comment("github-actions", out), comment("me", "B, 확신도 4")]
+    out = run_with_fake_chat(journal.cmd_reply, thread, [])  # no AI call
+    assert out.startswith(journal.CLOSE_TEXT) and "<!-- phase: close -->" in out and "?" not in out
+    thread["comments"] += [comment("github-actions", out), comment("me", "하나 더")]
+    run_with_fake_chat(journal.cmd_reply, thread, ["반론.\n\n질문?"])
+    assert "## 이번 답글: 수렴" not in SYSTEMS[0]
 
     ended = {**THREAD, "comments": [comment("me", "1"), comment("me", "/end")]}
     assert run_with_fake_chat(journal.cmd_reply, ended, []) is None  # the conclude job handles /end
@@ -523,29 +574,50 @@ def test_loading():
                               journal.loading_body("topic")).groups()
         assert titles[name] == alt
 
+    # The committed SVGs are what loading_art.py draws (edit the code, not the SVG)
+    assert sorted(f"{n}.svg" for n in loading_art.ARTS) == sorted(titles)
+    for name, make in loading_art.ARTS.items():
+        assert (journal.LOADING_ART / f"{name}.svg").read_text(encoding="utf-8") == loading_art.render(*make()), name
+    # Noise that changes every cell every frame is grouped by frame: one keyframe per frame
+    rnd = random.Random(1)
+    frames = []
+    for _ in range(6):
+        g = loading_art.grid()
+        for r in range(5):
+            loading_art.put(g, r, 0, "".join(rnd.choice(".:*#") for _ in range(20)), rnd.choice("as"))
+        frames.append(g)
+    svg = loading_art.render("noise", "noise", frames, 1, cols=20, rows=5)
+    assert ET.fromstring(svg).find("{*}title").text == "noise" and svg.count("@keyframes") == 6
 
-CONCLUSION = {"conclusion": "캐시는 정합성 요구가 약한 읽기에만 쓴다.", "reasons": ["읽기 비율이 높다"],
-              "conditions": ["쓰기가 잦으면 틀린다"], "changes": "", "supplement": ["캐시 스탬피드는?"]}
+
+CONCLUSION ={"conclusion": "캐시는 정합성 요구가 약한 읽기에만 쓴다.", "reasons": ["읽기 비율이 높다"],
+              "conditions": ["쓰기가 잦으면 틀린다"], "changes": "", "to_study": ["Outbox 패턴"],
+              "supplement": ["캐시 스탬피드는?"]}
 
 
 def test_conclusion():
     assert journal.parse_conclusion(json.dumps(CONCLUSION), "") == CONCLUSION
+    no_study = {k: v for k, v in CONCLUSION.items() if k != "to_study"}
     for bad in ({**CONCLUSION, "reasons": "x"}, {**CONCLUSION, "supplement": [""]}, {**CONCLUSION, "changes": None},
-                {**CONCLUSION, "conclusion": " "}):
+                {**CONCLUSION, "conclusion": " "}, no_study):
         assert raises(journal.parse_conclusion, json.dumps(bad), ""), bad
     assert journal.parse_conclusion(json.dumps({**CONCLUSION, "conclusion": ""}), "내 결론")  # mine fills it
 
     ai = journal.render_conclusion(CONCLUSION, "", "fake/m")
     assert ai.startswith("## 결론\n\n캐시는 정합성 요구가 약한 읽기에만 쓴다.\n\n**근거**\n\n- 읽기 비율이 높다")
     assert "**처음과 달라진 점**\n\n토론에서 다루지 않음" in ai and "AI가 토론에서 정리" in ai
+    assert "**확신도 (1~5)**\n\n토론에서 다루지 않음" in ai and "**다음에 공부할 것**\n\n- Outbox 패턴" in ai
+    assert "**다음에 공부할 것**\n\n- 없음" in journal.render_conclusion({**CONCLUSION, "to_study": []}, "", "m")
     assert ai.rstrip().endswith(journal.CONCLUSION_MARK)
     mine = journal.render_conclusion({**CONCLUSION, "conclusion": "무시됨", "reasons": []}, "나는 *쓰기 비율*로 정한다", "m")
     assert mine.startswith("## 결론\n\n나는 *쓰기 비율*로 정한다\n") and "무시됨" not in mine  # verbatim
     assert "**근거**\n\n- 토론에서 다루지 않음" in mine and "직접 작성" in mine
 
-    thread = {**THREAD, "comments": [comment("me", "1"), comment("github-actions", "q"), comment("me", "/end 내 결론")]}
+    thread = {**THREAD, "comments": [comment("me", "A\n확신도(1~5): 2"), comment("github-actions", "q"),
+                                     comment("me", "/end 내 결론, 확신도 4")]}
     out = run_with_fake_chat(journal.cmd_conclude, thread, ["설명만 하고 JSON 없음", json.dumps(CONCLUSION)])
-    assert out.startswith("## 결론\n\n내 결론\n")  # one retry after a broken answer
+    assert out.startswith("## 결론\n\n내 결론, 확신도 4\n")  # one retry after a broken answer
+    assert "**확신도 (1~5)**\n\n처음 2 → 마지막 4" in out  # read from my comments by code
     assert "## 사용자\n\n- 경력:" in SYSTEMS[0] and "## 사용자가 직접 쓴 결론" in SYSTEMS[0]
     try:
         run_with_fake_chat(journal.cmd_conclude, thread, ["x", "y"])

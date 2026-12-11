@@ -61,6 +61,7 @@ FIRST_COMMENT = (
     "나는 ___를 고르겠다.\n"
     "이유: ___\n"
     "단, ___라면 다르게 고를 것 같다.\n"
+    "확신도(1~5): ___\n"
     "```\n"
 )
 # (min, max) items per difficulty. The single source: cmd_topic writes these counts into the request.
@@ -92,6 +93,16 @@ END = "end"  # /end: handled in code (conclude job), not a prompts/commands file
 CHECKS = ("주장", "반례", "조건", "대안", "입장")  # 주장·근거, 반례 대응, 조건·한계, 대안 비교, 입장 정리
 PROGRESS_LINE = re.compile(r"^[\s*_>-]*진행도[\s*_]*[:：](.*)$")
 PROGRESS_MARK = re.compile(r"<!-- progress: ([01]{5}) -->")
+# Discussion phases (Kaner's diamond: diverge, converge, close), kept as hidden marks in the bot replies
+PHASE_MARK = re.compile(r"<!-- phase: (converge|close) -->")
+TARGETS = CHECKS[:4]  # what a challenge reply aims at; 입장 is the converge question's job
+CONVERGE_NOTE = ("\n\n> 답을 댓글로 쓰면 됩니다. 댓글창에 답을 쓰고 'Close with comment'를 누르면 "
+                 "그 답이 그대로 결론 문장이 됩니다.")
+CLOSE_TEXT = ("입장 정리를 확인했습니다. Issue를 Close하면 지금까지의 토론으로 결론을 정리합니다. "
+              "더 이어가고 싶으면 댓글을 계속 다세요. 다시 반론과 질문으로 답합니다.")
+CODE = re.compile(r"```.*?```|`[^`\n]*`", re.S)
+CONFIDENCE = re.compile(r"확신도[^\d\n]{0,6}([1-5])(?![\d~])")
+CONFIDENCE_SCALE = re.compile(r"\(\s*1\s*~\s*5\s*\)")  # the template's '(1~5)' is not an answer
 DONE_PREFIX = "완료: "
 CLOSE_COMMENT_SECONDS = 10  # 'Close with comment' posts the comment, then closes within a second or two
 RECENT_LIMIT = 30
@@ -435,9 +446,12 @@ def issue_body(md, rel_path, model):
     return (
         f"{strip_frontmatter(md).rstrip()}{signature(model)}\n---\n\n"
         "**진행 방법**\n"
-        "1. 위 '첫 댓글' 안내대로 토론 전 나의 생각을 적는다.\n"
-        "2. 댓글을 달 때마다 AI가 반론과 후속 질문을 단다. 토론 중에는 결론을 대신 내리지 않는다.\n"
-        "3. 충분히 깊어지면 AI가 마무리를 제안한다. Issue를 Close하면 결론이 댓글로 정리되고 "
+        "1. 위 '첫 댓글' 안내대로 토론 전 나의 생각과 확신도를 적는다.\n"
+        "2. 댓글을 달 때마다 AI가 반론 하나와 질문 하나로 답한다. 결론은 대신 내리지 않는다. "
+        "모르겠으면 모르겠다고 써도 된다: 실마리를 주고, 그래도 모르면 '다음에 공부할 것'으로 남긴다.\n"
+        "3. 충분히 깊어지면 AI가 최종 입장과 확신도를 묻는다. 댓글로 답하거나, 댓글창에 쓰고 "
+        "'Close with comment'를 누르면 그 답이 결론 문장이 된다.\n"
+        "4. Issue를 Close하면 결론(근거, 조건, 달라진 점, 확신도, 공부할 것)이 댓글로 정리되고 "
         "토론 전체가 기록 파일에 남는다.\n\n"
         f"{command_help()}"
         f"<!-- file: {rel_path} -->\n"
@@ -614,7 +628,7 @@ def with_profile(system, cfg):
 
 
 def load_wrap_up(cfg):
-    """wrap_up rule: suggest /end once I wrote min_comments comments and min_checks checklist items are met."""
+    """wrap_up rule: ask the converge question once I wrote min_comments comments and min_checks items are met."""
     w = cfg.get("wrap_up", {})
     n, k = (w.get("min_comments", 3), w.get("min_checks", 4)) if isinstance(w, dict) else (None, None)
     if type(n) is not int or n < 1 or type(k) is not int or not 1 <= k <= len(CHECKS):
@@ -645,17 +659,29 @@ def previous_progress(thread, owner):
     return done
 
 
-def progress_block(checked, my_comments, rule):
-    """Hidden progress marker (read back by previous_progress), plus the /end suggestion once the rule is met.
-    The checklist itself is never shown in the reply."""
+def progress_block(checked):
+    """Hidden progress marker, read back by previous_progress. The checklist itself is never shown in the reply."""
+    return f"\n\n<!-- progress: {''.join('1' if k in checked else '0' for k in CHECKS)} -->"
+
+
+def reply_phase(thread, owner, rule, command):
+    """Phase of the next reply: challenge (one rebuttal, one question), converge (ask my final position, once),
+    close (fixed wrap-up after I answered it, no AI). After close it is challenge again; a command never moves it."""
+    comments = list(thread_comments(thread, owner))
+    marks = {m for login, c in comments if is_bot(login) for m in PHASE_MARK.findall(c["body"])}
+    if command or "close" in marks:
+        return "challenge"
+    if "converge" in marks:
+        return "close"
+    mine = sum(1 for login, _ in comments if not is_bot(login))
     min_comments, min_checks = rule
-    bits = "".join("1" if k in checked else "0" for k in CHECKS)
-    out = f"\n\n<!-- progress: {bits} -->"
-    if my_comments >= min_comments and len(checked) >= min_checks:
-        out += ("\n\n> 어느 정도 정리가 됐습니다. 이쯤에서 마무리해도 좋습니다. "
-                "Issue를 Close하면 지금까지의 토론으로 결론을 정리합니다. "
-                "결론을 직접 쓰려면 댓글창에 쓰고 'Close with comment'를 누르세요. 더 이어가도 됩니다.")
-    return out
+    return "converge" if mine >= min_comments and len(previous_progress(thread, owner)) >= min_checks else "challenge"
+
+
+def question_count(text):
+    """Question marks outside code: a SQL '?' placeholder is not a question."""
+    plain = CODE.sub("", text)
+    return plain.count("?") + plain.count("？")
 
 
 def build_messages(thread, owner, commands=()):
@@ -673,14 +699,28 @@ def build_messages(thread, owner, commands=()):
     return [{"role": r, "content": t} for r, t in turns]
 
 
-def reply_system(thread, owner, commands):
-    """Discussion prompt, plus the instruction of a command at the start of the latest owner comment."""
+def reply_system(thread, owner, commands, phase="challenge"):
+    """Discussion prompt, plus the instruction of a command at the start of the latest owner comment,
+    the converge instruction, or (a plain challenge) the checklist items not met yet."""
     system = (PROMPTS / "discussion.md").read_text(encoding="utf-8")
     name = split_command(latest_mine(thread, owner) or "", commands)[0]
     if name:
         system += (f"\n\n## 이번 답글 지시 (/{name})\n\n"
                    "아래 지시는 위의 '형식'보다 우선한다. '범위', '하지 않는 것', '진행도', 한국어 규칙은 그대로 지킨다.\n\n"
                    f"{commands[name]}\n")
+    elif phase == "converge":
+        system += ("\n\n## 이번 답글: 수렴\n\n"
+                   "아래 지시는 위의 '역할', '질문 유형', '형식'보다 우선한다. '하지 않는 것', '진행도', 한국어 규칙은 그대로 지킨다.\n\n"
+                   "- 반론하지 않는다. 남은 쟁점이 있으면 한 문장으로만 짚는다.\n"
+                   "- 사용자가 입장을 정리하도록 질문을 한 문장으로만 쓴다: 처음 고른 선택지와 지금 고르는 선택지는 무엇이고, "
+                   "달라졌다면 무엇 때문이며, 지금 확신도(1~5)는 몇인가.\n"
+                   "- 사용자의 입장을 대신 정리하지 않는다.\n")
+    else:
+        todo = [k for k in TARGETS if k not in previous_progress(thread, owner)]
+        if todo:
+            system += ("\n\n## 이번 답글이 겨냥할 항목\n\n"
+                       f"아직 채우지 못한 항목: {', '.join(todo)}. 지난 답글까지의 판정이다. "
+                       "이번 댓글로 이미 채웠다면 다음 항목을 겨냥한다.\n")
     return system
 
 
@@ -698,21 +738,52 @@ def cmd_reply(thread_path, out_path):
     try:
         cfg = load_config()
         providers, mode = load_providers(cfg)
-        rule = load_wrap_up(cfg)
-        system = with_profile(reply_system(thread, owner, commands), cfg)
+        command = split_command(latest_mine(thread, owner) or "", commands)[0]
+        phase = reply_phase(thread, owner, load_wrap_up(cfg), command)
+        system = with_profile(reply_system(thread, owner, commands, phase), cfg)
     except ValueError as e:
         sys.exit(str(e))
     if check_only("reply"):
         return
-    text, model = chat(system, messages, providers, mode)
-    body, checked = split_progress(text)
+    if phase == "close":  # I answered the converge question: a fixed wrap-up, no AI call
+        Path(out_path).write_text(f"{CLOSE_TEXT}\n\n<!-- phase: close -->\n", encoding="utf-8")
+        return
+    ask = system
+    for attempt in range(2):  # one retry when the reply asks more than one question; then it is posted as is
+        text, model = chat(ask, messages, providers, mode)
+        body, checked = split_progress(text)
+        n = question_count(body)
+        if n <= 1:
+            break
+        print(f"{model} asked {n} questions", file=sys.stderr)
+        ask = system + (f"\n\n## 다시 쓰기\n\n방금 쓴 답글에 물음표가 {n}개 있었다. "
+                        "반론은 평서문으로 바꾸고, 질문은 마지막 한 문장만 남긴다.\n")
     if checked is not None:  # off-format progress line: leave progress out of this reply
-        mine = sum(1 for login, _ in thread_comments(thread, owner) if not is_bot(login))
-        body += progress_block(checked | previous_progress(thread, owner), mine, rule)
+        body += progress_block(checked | previous_progress(thread, owner))
+    if phase == "converge":
+        body += f"{CONVERGE_NOTE}\n\n<!-- phase: converge -->"
     Path(out_path).write_text(body + signature(model), encoding="utf-8")
 
 
-CONCLUSION_LISTS = ("reasons", "conditions", "supplement")
+CONCLUSION_LISTS = ("reasons", "conditions", "to_study", "supplement")
+
+
+def confidence(thread, owner):
+    """(first, last) 확신도 1-5 in my comments. last is None unless a later comment states it again."""
+    found = []  # (comment index, value)
+    for i, (login, c) in enumerate(thread_comments(thread, owner)):
+        if not is_bot(login):
+            found += [(i, int(m)) for m in CONFIDENCE.findall(CONFIDENCE_SCALE.sub("", c["body"]))]
+    if not found:
+        return None, None
+    return found[0][1], (found[-1][1] if found[-1][0] > found[0][0] else None)
+
+
+def confidence_text(conf):
+    first, last = conf
+    if first is None:
+        return "토론에서 다루지 않음"
+    return f"처음 {first} → 마지막 {last}" if last is not None else f"{first} (한 번만 적음)"
 
 
 def parse_conclusion(text, mine):
@@ -730,8 +801,9 @@ def parse_conclusion(text, mine):
     return c
 
 
-def render_conclusion(c, mine, model):
-    """Conclusion comment. My own sentence (after /end) is kept verbatim; the AI only organises the rest."""
+def render_conclusion(c, mine, model, conf=(None, None)):
+    """Conclusion comment. My own sentence (after /end) is kept verbatim; the AI only organises the rest.
+    conf: (first, last) from confidence(), read by code, not by the AI."""
     def items(xs, empty):
         return "\n".join(f"- {' '.join(x.split())}" for x in xs) or f"- {empty}"
 
@@ -740,6 +812,8 @@ def render_conclusion(c, mine, model):
         f"**근거**\n\n{items(c['reasons'], '토론에서 다루지 않음')}\n\n"
         f"**적용 조건과 한계**\n\n{items(c['conditions'], '토론에서 다루지 않음')}\n\n"
         f"**처음과 달라진 점**\n\n{c['changes'].strip() or '토론에서 다루지 않음'}\n\n"
+        f"**확신도 (1~5)**\n\n{confidence_text(conf)}\n\n"
+        f"**다음에 공부할 것**\n\n{items(c['to_study'], '없음')}\n\n"
         f"**AI 보충: 놓친 관점과 남은 질문**\n\n{items(c['supplement'], '없음')}\n\n"
         f"<sub>결론 문장: {'직접 작성' if mine else 'AI가 토론에서 정리'}</sub>{signature(model)}{CONCLUSION_MARK}\n"
     )
@@ -771,7 +845,7 @@ def write_conclusion(thread, owner, mine, out_path):
             print(f"Invalid conclusion from {model}: {e}", file=sys.stderr)
     else:
         sys.exit("No valid conclusion returned")
-    Path(out_path).write_text(render_conclusion(c, mine, model), encoding="utf-8")
+    Path(out_path).write_text(render_conclusion(c, mine, model, confidence(thread, owner)), encoding="utf-8")
 
 
 def cmd_conclude(thread_path, out_path):
