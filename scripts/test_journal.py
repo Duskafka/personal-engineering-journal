@@ -109,8 +109,9 @@ def test_render_and_recent_titles():
     body = journal.issue_body(md, "topics/2026/12/2026-12-08-x.md", "gemini/gemini-3.8-flash")
     assert not body.startswith("---")
     assert "> 지금 직관으로 고른다면 위 '비교할 선택지' 중 무엇인가?" in md
-    assert "```\n나는 ___를 고르겠다.\n이유: ___\n단, ___라면 다르게 고를 것 같다.\n확신도(1~5): ___\n```\n" in md
-    sig = "확신도(1~5): ___\n```\n\n<sub>— `gemini/gemini-3.8-flash`</sub>\n\n---\n\n**진행 방법**"
+    assert "```\n나는 ___를 고르겠다.\n이유: ___\n단, ___라면 다르게 고를 것 같다.\n```\n" in md
+    assert "확신도" not in md and "확신도" not in body  # nobody is asked to rate confidence
+    sig = "다르게 고를 것 같다.\n```\n\n<sub>— `gemini/gemini-3.8-flash`</sub>\n\n---\n\n**진행 방법**"
     assert sig in body  # signature right under the topic, blank line before the divider
     assert journal.extract_path(body) == "topics/2026/12/2026-12-08-x.md"
     with tempfile.TemporaryDirectory() as d:
@@ -460,7 +461,7 @@ def test_converge_answer():
     answer = lambda *cs: journal.converge_answer({**THREAD, "comments": asked + list(cs)}, "me")
     assert journal.converge_answer({**THREAD, "comments": [comment("me", "1")]}, "me") == ""  # never asked
     assert answer() == ""  # not answered
-    assert answer(comment("me", "B를 고른다. 확신도 4")) == "B를 고른다. 확신도 4"  # closed before the close reply
+    assert answer(comment("me", "B를 고른다")) == "B를 고른다"  # closed before the close reply
     assert answer(comment("me", "B"), close) == "B"
     assert answer(comment("me", "B"), close, comment("me", "/end")) == "B"  # bare /end right after it
     assert answer(comment("me", "B"), close, comment("me", "그런데 더")) == ""  # I went on: the AI sums up
@@ -472,19 +473,6 @@ def test_question_count():
     assert journal.question_count("반론이다.\n\n이 조건에서도 버틸까?") == 1
     assert journal.question_count("A는? B는？") == 2
     assert journal.question_count("`WHERE id = ?`\n```sql\nSELECT ? FROM t\n```\n어떻게 볼까?") == 1  # code is not a question
-
-
-def test_confidence():
-    conf = lambda *bodies: journal.confidence({**THREAD, "comments": [comment("me", b) for b in bodies]}, "me")
-    assert conf("나는 A\n확신도(1~5): 3", "반론", "B로 바꾼다. 확신도는 4") == (3, 4)
-    assert conf("확신도(1~5): ___") == (None, None)  # the template's (1~5) is not an answer
-    assert conf("확신도: 2") == (2, None)  # stated once
-    assert conf("확신도 4/5", "확신도 4/5") == (4, 4)
-    assert conf("확신도 9", "확신도: 12") == (None, None)
-    assert journal.confidence({**THREAD, "comments": [comment("github-actions", "확신도: 5")]}, "me") == (None, None)
-    assert journal.confidence_text((3, 4)) == "처음 3 → 마지막 4"
-    assert journal.confidence_text((2, None)) == "2 (한 번만 적음)"
-    assert journal.confidence_text((None, None)) == "토론에서 다루지 않음"
 
 
 SYSTEMS = []  # system prompts the fake chat() received, for the last run_with_fake_chat call
@@ -541,9 +529,10 @@ def test_reply_progress_and_end():
     # rule (3, 4) met: the converge question, then a fixed wrap-up without the AI, then challenge again
     met = comment("github-actions", "q" + journal.progress_block({"주장", "반례", "조건", "대안"}))
     thread = {**THREAD, "comments": [comment("me", "1"), comment("me", "2"), met, comment("me", "3")]}
-    out = run_with_fake_chat(journal.cmd_reply, thread, ["지금은 무엇을 고르고 확신도는 몇인가?"])
-    assert "## 이번 답글: 수렴" in SYSTEMS[0] and "Close with comment" in out and "<!-- phase: converge -->" in out
-    thread["comments"] += [comment("github-actions", out), comment("me", "B, 확신도 4")]
+    out = run_with_fake_chat(journal.cmd_reply, thread, ["지금은 무엇을 고르고, 왜 달라졌는가?"])
+    assert "## 이번 답글: 수렴" in SYSTEMS[0] and "확신도" not in SYSTEMS[0]
+    assert "Close with comment" in out and "<!-- phase: converge -->" in out and "target" not in out
+    thread["comments"] += [comment("github-actions", out), comment("me", "B를 고른다")]
     out = run_with_fake_chat(journal.cmd_reply, thread, [])  # no AI call
     assert out.startswith(journal.CLOSE_TEXT) and "<!-- phase: close -->" in out and "?" not in out
     thread["comments"] += [comment("github-actions", out), comment("me", "하나 더")]
@@ -630,18 +619,17 @@ def test_conclusion():
     ai = journal.render_conclusion(CONCLUSION, "", "fake/m")
     assert ai.startswith("## 결론\n\n캐시는 정합성 요구가 약한 읽기에만 쓴다.\n\n**근거**\n\n- 읽기 비율이 높다")
     assert "**처음과 달라진 점**\n\n토론에서 다루지 않음" in ai and "AI가 토론에서 정리" in ai
-    assert "**확신도 (1~5)**\n\n토론에서 다루지 않음" in ai and "**다음에 공부할 것**\n\n- Outbox 패턴" in ai
+    assert "확신도" not in ai and "**다음에 공부할 것**\n\n- Outbox 패턴" in ai
     assert "**다음에 공부할 것**\n\n- 없음" in journal.render_conclusion({**CONCLUSION, "to_study": []}, "", "m")
     assert ai.rstrip().endswith(journal.CONCLUSION_MARK)
     mine = journal.render_conclusion({**CONCLUSION, "conclusion": "무시됨", "reasons": []}, "나는 *쓰기 비율*로 정한다", "m")
     assert mine.startswith("## 결론\n\n나는 *쓰기 비율*로 정한다\n") and "무시됨" not in mine  # verbatim
     assert "**근거**\n\n- 토론에서 다루지 않음" in mine and "직접 작성" in mine
 
-    thread = {**THREAD, "comments": [comment("me", "A\n확신도(1~5): 2"), comment("github-actions", "q"),
-                                     comment("me", "/end 내 결론, 확신도 4")]}
+    thread = {**THREAD, "comments": [comment("me", "A"), comment("github-actions", "q"),
+                                     comment("me", "/end 내 결론")]}
     out = run_with_fake_chat(journal.cmd_conclude, thread, ["설명만 하고 JSON 없음", json.dumps(CONCLUSION)])
-    assert out.startswith("## 결론\n\n내 결론, 확신도 4\n")  # one retry after a broken answer
-    assert "**확신도 (1~5)**\n\n처음 2 → 마지막 4" in out  # read from my comments by code
+    assert out.startswith("## 결론\n\n내 결론\n")  # one retry after a broken answer
     assert "## 사용자\n\n- 경력:" in SYSTEMS[0] and "## 사용자가 직접 쓴 결론" in SYSTEMS[0]
     try:
         run_with_fake_chat(journal.cmd_conclude, thread, ["x", "y"])

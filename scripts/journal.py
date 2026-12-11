@@ -61,7 +61,6 @@ FIRST_COMMENT = (
     "나는 ___를 고르겠다.\n"
     "이유: ___\n"
     "단, ___라면 다르게 고를 것 같다.\n"
-    "확신도(1~5): ___\n"
     "```\n"
 )
 # (min, max) items per difficulty. The single source: cmd_topic writes these counts into the request.
@@ -103,8 +102,6 @@ CONVERGE_NOTE = ("\n\n> 답을 댓글로 쓰면 됩니다. 답을 쓴 뒤 다른
 CLOSE_TEXT = ("입장 정리를 확인했습니다. Issue를 Close하면 방금 쓴 답을 결론 문장으로 삼아 결론을 정리합니다. "
               "더 이어가고 싶으면 댓글을 계속 다세요. 다시 반론과 질문으로 답하고, 결론은 마지막 입장으로 정리합니다.")
 CODE = re.compile(r"```.*?```|`[^`\n]*`", re.S)
-CONFIDENCE = re.compile(r"확신도[^\d\n]{0,6}([1-5])(?![\d~])")
-CONFIDENCE_SCALE = re.compile(r"\(\s*1\s*~\s*5\s*\)")  # the template's '(1~5)' is not an answer
 DONE_PREFIX = "완료: "
 SKIP_PREFIX = "건너뜀: "  # closed as not planned (or duplicate): kept in the record, not counted as done
 CLOSE_COMMENT_SECONDS = 10  # 'Close with comment' posts the comment, then closes within a second or two
@@ -449,12 +446,12 @@ def issue_body(md, rel_path, model):
     return (
         f"{strip_frontmatter(md).rstrip()}{signature(model)}\n---\n\n"
         "**진행 방법**\n"
-        "1. 위 '첫 댓글' 안내대로 토론 전 나의 생각과 확신도를 적는다.\n"
+        "1. 위 '첫 댓글' 안내대로 토론 전 나의 생각을 적는다.\n"
         "2. 댓글을 달 때마다 AI가 반론 하나와 질문 하나로 답한다. 결론은 대신 내리지 않는다. "
         "모르겠으면 모르겠다고 써도 된다: 실마리를 주고, 그래도 모르면 '다음에 공부할 것'으로 남긴다.\n"
-        "3. 충분히 깊어지면 AI가 최종 입장과 확신도를 묻는다. 댓글로 답한 뒤 Close하거나, 댓글창에 쓰고 "
+        "3. 충분히 깊어지면 AI가 최종 입장을 묻는다. 댓글로 답한 뒤 Close하거나, 댓글창에 쓰고 "
         "'Close with comment'를 누르면 그 답이 결론 문장이 된다.\n"
-        "4. Issue를 Close하면 결론(근거, 조건, 달라진 점, 확신도, 공부할 것)이 댓글로 정리되고 "
+        "4. Issue를 Close하면 결론(근거, 조건, 달라진 점, 공부할 것)이 댓글로 정리되고 "
         "토론 전체가 기록 파일에 남는다.\n\n"
         f"{command_help()}"
         f"<!-- file: {rel_path} -->\n"
@@ -722,7 +719,7 @@ def reply_system(thread, owner, commands, phase="challenge"):
                    "아래 지시는 위의 '역할', '질문 유형', '형식'보다 우선한다. '하지 않는 것', '진행도', 한국어 규칙은 그대로 지킨다.\n\n"
                    "- 반론하지 않는다. 남은 쟁점이 있으면 한 문장으로만 짚는다.\n"
                    "- 사용자가 입장을 정리하도록 질문을 한 문장으로만 쓴다: 처음 고른 선택지와 지금 고르는 선택지는 무엇이고, "
-                   "달라졌다면 무엇 때문이며, 지금 확신도(1~5)는 몇인가.\n"
+                   "달라졌다면 무엇 때문인가.\n"
                    "- 사용자의 입장을 대신 정리하지 않는다.\n")
     else:
         todo = [k for k in TARGETS if k not in previous_progress(thread, owner)]
@@ -777,24 +774,6 @@ def cmd_reply(thread_path, out_path):
 CONCLUSION_LISTS = ("reasons", "conditions", "to_study", "supplement")
 
 
-def confidence(thread, owner):
-    """(first, last) 확신도 1-5 in my comments. last is None unless a later comment states it again."""
-    found = []  # (comment index, value)
-    for i, (login, c) in enumerate(thread_comments(thread, owner)):
-        if not is_bot(login):
-            found += [(i, int(m)) for m in CONFIDENCE.findall(CONFIDENCE_SCALE.sub("", c["body"]))]
-    if not found:
-        return None, None
-    return found[0][1], (found[-1][1] if found[-1][0] > found[0][0] else None)
-
-
-def confidence_text(conf):
-    first, last = conf
-    if first is None:
-        return "토론에서 다루지 않음"
-    return f"처음 {first} → 마지막 {last}" if last is not None else f"{first} (한 번만 적음)"
-
-
 def parse_conclusion(text, mine):
     """Validate the conclusion JSON. 'conclusion' may be empty only when I wrote it myself (mine)."""
     c = json_object(text)
@@ -810,9 +789,8 @@ def parse_conclusion(text, mine):
     return c
 
 
-def render_conclusion(c, mine, model, conf=(None, None)):
-    """Conclusion comment. My own sentence (after /end) is kept verbatim; the AI only organises the rest.
-    conf: (first, last) from confidence(), read by code, not by the AI."""
+def render_conclusion(c, mine, model):
+    """Conclusion comment. My own sentence (after /end) is kept verbatim; the AI only organises the rest."""
     def items(xs, empty):
         return "\n".join(f"- {' '.join(x.split())}" for x in xs) or f"- {empty}"
 
@@ -821,7 +799,6 @@ def render_conclusion(c, mine, model, conf=(None, None)):
         f"**근거**\n\n{items(c['reasons'], '토론에서 다루지 않음')}\n\n"
         f"**적용 조건과 한계**\n\n{items(c['conditions'], '토론에서 다루지 않음')}\n\n"
         f"**처음과 달라진 점**\n\n{c['changes'].strip() or '토론에서 다루지 않음'}\n\n"
-        f"**확신도 (1~5)**\n\n{confidence_text(conf)}\n\n"
         f"**다음에 공부할 것**\n\n{items(c['to_study'], '없음')}\n\n"
         f"**AI 보충: 놓친 관점과 남은 질문**\n\n{items(c['supplement'], '없음')}\n\n"
         f"<sub>결론 문장: {'직접 작성' if mine else 'AI가 토론에서 정리'}</sub>{signature(model)}{CONCLUSION_MARK}\n"
@@ -854,7 +831,7 @@ def write_conclusion(thread, owner, mine, out_path):
             print(f"Invalid conclusion from {model}: {e}", file=sys.stderr)
     else:
         sys.exit("No valid conclusion returned")
-    Path(out_path).write_text(render_conclusion(c, mine, model, confidence(thread, owner)), encoding="utf-8")
+    Path(out_path).write_text(render_conclusion(c, mine, model), encoding="utf-8")
 
 
 def cmd_conclude(thread_path, out_path):
