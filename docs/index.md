@@ -13,7 +13,7 @@ layout: default
 
 # 주제 색인
 
-완료 3 · 진행 중 2 · 주 연속 1주 · 내 댓글 13 · 평균 토론 턴 4.3
+완료 3 · 진행 중 2 · 주 연속 1주 · 내 댓글 12 · 평균 토론 턴 4.0
 
 ## spring (1)
 
@@ -31,7 +31,7 @@ layout: default
 
 | 날짜 | 주제 | 난이도 | 상태 | 내 댓글 | 결론 |
 |---|---|---|---|---|---|
-| 2026-12-09 | [공유 데이터로 묶인 테스트가 새벽 1시에만 실패할 때, 테스트 격리와 실행 속도 중 무엇을 우선해 재설계할 것인가?](https://github.com/Duskafka/personal-engineering-journal/blob/main/topics/2026/12/2026-12-09-test-isolation-under-time-pressure.md) | 초급 | 완료 12-11 | 5 | 공유 데이터와 쓰기 테스트 데이터는 가능한 한 격리하고, 특히 쓰기 테스트는 각 테스트의 샌드박스에서 수행… |
+| 2026-12-09 | [공유 데이터로 묶인 테스트가 새벽 1시에만 실패할 때, 테스트 격리와 실행 속도 중 무엇을 우선해 재설계할 것인가?](https://github.com/Duskafka/personal-engineering-journal/blob/main/topics/2026/12/2026-12-09-test-isolation-under-time-pressure.md) | 초급 | 완료 12-11 | 4 | 공유 데이터와 쓰기 테스트 데이터는 가능한 한 격리하고, 특히 쓰기 테스트는 각 테스트의 샌드박스에서 수행… |
 | 2026-12-09 | [배포 속도를 유지하면서 장애를 조기에 발견하는 테스트 계층은 어디까지 자동화하고 수동 검증에 맡겨야 하는가?](https://github.com/Duskafka/personal-engineering-journal/blob/main/topics/2026/12/2026-12-09-balancing-test-automation-and-release-confidence.md) | 중급 | 진행 중 | - | - |
 
 ## system-design (1)

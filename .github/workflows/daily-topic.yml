@@ -2,7 +2,7 @@ name: Daily Topic
 
 on:
   schedule:
-    - cron: '0 23 * * *' # 08:00 KST. GitHub 부하로 지연될 수 있음. 요일·밀린 주제 규칙은 config.json
+    - cron: '17 22 * * *' # 07:17 KST. 정각은 GitHub가 더 늦게 돌려서 분을 비켜 둠 (그래도 지연될 수 있음). 요일·밀린 주제 규칙은 config.json
   workflow_dispatch:
     inputs:
       category:
@@ -131,6 +131,7 @@ jobs:
           python3 scripts/card.py # profile card: keeps the weekly streak current even on days nothing is closed
           git add "$TOPIC_PATH" stats/ BADGES.md topics/README.md docs/
           git commit -m "topic: $TITLE"
+          git pull --rebase origin main # AI가 쓰는 사이 들어온 다른 push 위에 올린다
           git push
           # Category labels: create on first use, leave existing ones untouched
           for l in $(echo "$LABELS" | tr ',' ' '); do
@@ -147,7 +148,7 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add stats/ BADGES.md topics/README.md docs/
-          git diff --cached --quiet || { git commit -m "stats: refresh card"; git push; }
+          git diff --cached --quiet || { git commit -m "stats: refresh card"; git pull --rebase origin main; git push; }
 
       # 요청 Issue: 로딩으로 바꾼 본문을 원래 요청으로 되돌리고 실패를 알린다.
       # 예약·수동 실행: 먼저 연 로딩 Issue를 실패 안내로 바꾸고 not planned로 닫는다 (라벨이 없어 archive Job은 돌지 않음)

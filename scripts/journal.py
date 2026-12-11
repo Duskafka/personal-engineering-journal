@@ -96,14 +96,17 @@ PROGRESS_MARK = re.compile(r"<!-- progress: ([01]{5}) -->")
 # Discussion phases (Kaner's diamond: diverge, converge, close), kept as hidden marks in the bot replies
 PHASE_MARK = re.compile(r"<!-- phase: (converge|close) -->")
 TARGETS = CHECKS[:4]  # what a challenge reply aims at; 입장 is the converge question's job
-CONVERGE_NOTE = ("\n\n> 답을 댓글로 쓰면 됩니다. 댓글창에 답을 쓰고 'Close with comment'를 누르면 "
-                 "그 답이 그대로 결론 문장이 됩니다.")
-CLOSE_TEXT = ("입장 정리를 확인했습니다. Issue를 Close하면 지금까지의 토론으로 결론을 정리합니다. "
-              "더 이어가고 싶으면 댓글을 계속 다세요. 다시 반론과 질문으로 답합니다.")
+CONVERGE_MARK = "<!-- phase: converge -->"
+CLOSE_MARK = "<!-- phase: close -->"
+CONVERGE_NOTE = ("\n\n> 답을 댓글로 쓰면 됩니다. 답을 쓴 뒤 다른 댓글 없이 Issue를 Close하면(또는 댓글창에 쓰고 "
+                 "'Close with comment') 그 답이 그대로 결론 문장이 됩니다.")
+CLOSE_TEXT = ("입장 정리를 확인했습니다. Issue를 Close하면 방금 쓴 답을 결론 문장으로 삼아 결론을 정리합니다. "
+              "더 이어가고 싶으면 댓글을 계속 다세요. 다시 반론과 질문으로 답하고, 결론은 마지막 입장으로 정리합니다.")
 CODE = re.compile(r"```.*?```|`[^`\n]*`", re.S)
 CONFIDENCE = re.compile(r"확신도[^\d\n]{0,6}([1-5])(?![\d~])")
 CONFIDENCE_SCALE = re.compile(r"\(\s*1\s*~\s*5\s*\)")  # the template's '(1~5)' is not an answer
 DONE_PREFIX = "완료: "
+SKIP_PREFIX = "건너뜀: "  # closed as not planned (or duplicate): kept in the record, not counted as done
 CLOSE_COMMENT_SECONDS = 10  # 'Close with comment' posts the comment, then closes within a second or two
 RECENT_LIMIT = 30
 
@@ -449,7 +452,7 @@ def issue_body(md, rel_path, model):
         "1. 위 '첫 댓글' 안내대로 토론 전 나의 생각과 확신도를 적는다.\n"
         "2. 댓글을 달 때마다 AI가 반론 하나와 질문 하나로 답한다. 결론은 대신 내리지 않는다. "
         "모르겠으면 모르겠다고 써도 된다: 실마리를 주고, 그래도 모르면 '다음에 공부할 것'으로 남긴다.\n"
-        "3. 충분히 깊어지면 AI가 최종 입장과 확신도를 묻는다. 댓글로 답하거나, 댓글창에 쓰고 "
+        "3. 충분히 깊어지면 AI가 최종 입장과 확신도를 묻는다. 댓글로 답한 뒤 Close하거나, 댓글창에 쓰고 "
         "'Close with comment'를 누르면 그 답이 결론 문장이 된다.\n"
         "4. Issue를 Close하면 결론(근거, 조건, 달라진 점, 확신도, 공부할 것)이 댓글로 정리되고 "
         "토론 전체가 기록 파일에 남는다.\n\n"
@@ -664,16 +667,22 @@ def progress_block(checked):
     return f"\n\n<!-- progress: {''.join('1' if k in checked else '0' for k in CHECKS)} -->"
 
 
-def reply_phase(thread, owner, rule, command):
+def has_text(body, commands):
+    """A comment with something to say: a bare command ('/hint') is not one."""
+    return bool(split_command(body, {*commands, END})[1].strip())
+
+
+def reply_phase(thread, owner, rule, command, commands=()):
     """Phase of the next reply: challenge (one rebuttal, one question), converge (ask my final position, once),
-    close (fixed wrap-up after I answered it, no AI). After close it is challenge again; a command never moves it."""
+    close (fixed wrap-up after I answered it, no AI). After close it is challenge again; a command never moves it.
+    A comment with only a command does not count towards min_comments."""
     comments = list(thread_comments(thread, owner))
     marks = {m for login, c in comments if is_bot(login) for m in PHASE_MARK.findall(c["body"])}
     if command or "close" in marks:
         return "challenge"
     if "converge" in marks:
         return "close"
-    mine = sum(1 for login, _ in comments if not is_bot(login))
+    mine = sum(1 for login, c in comments if not is_bot(login) and has_text(c["body"], commands))
     min_comments, min_checks = rule
     return "converge" if mine >= min_comments and len(previous_progress(thread, owner)) >= min_checks else "challenge"
 
@@ -739,14 +748,14 @@ def cmd_reply(thread_path, out_path):
         cfg = load_config()
         providers, mode = load_providers(cfg)
         command = split_command(latest_mine(thread, owner) or "", commands)[0]
-        phase = reply_phase(thread, owner, load_wrap_up(cfg), command)
+        phase = reply_phase(thread, owner, load_wrap_up(cfg), command, commands)
         system = with_profile(reply_system(thread, owner, commands, phase), cfg)
     except ValueError as e:
         sys.exit(str(e))
     if check_only("reply"):
         return
     if phase == "close":  # I answered the converge question: a fixed wrap-up, no AI call
-        Path(out_path).write_text(f"{CLOSE_TEXT}\n\n<!-- phase: close -->\n", encoding="utf-8")
+        Path(out_path).write_text(f"{CLOSE_TEXT}\n\n{CLOSE_MARK}\n", encoding="utf-8")
         return
     ask = system
     for attempt in range(2):  # one retry when the reply asks more than one question; then it is posted as is
@@ -761,7 +770,7 @@ def cmd_reply(thread_path, out_path):
     if checked is not None:  # off-format progress line: leave progress out of this reply
         body += progress_block(checked | previous_progress(thread, owner))
     if phase == "converge":
-        body += f"{CONVERGE_NOTE}\n\n<!-- phase: converge -->"
+        body += f"{CONVERGE_NOTE}\n\n{CONVERGE_MARK}"
     Path(out_path).write_text(body + signature(model), encoding="utf-8")
 
 
@@ -855,7 +864,7 @@ def cmd_conclude(thread_path, out_path):
     if mine is None:
         print(f"Latest comment is not /{END}, nothing to do")
         return
-    write_conclusion(thread, owner, mine, out_path)
+    write_conclusion(thread, owner, mine or converge_answer(thread, owner), out_path)
 
 
 def close_comment(thread, owner):
@@ -871,6 +880,30 @@ def close_comment(thread, owner):
     return last["body"].strip() if 0 <= gap <= CLOSE_COMMENT_SECONDS else ""
 
 
+def converge_answer(thread, owner):
+    """My answer to the converge question when I wrapped up right after it (Close or a bare /end), else ''.
+    Only the fixed close reply may follow the answer: any other AI reply, or a comment of mine after the
+    close reply, means the discussion went on, so the AI sums up my latest position instead."""
+    comments = list(thread_comments(thread, owner))
+    start = max((i for i, (login, c) in enumerate(comments) if is_bot(login) and CONVERGE_MARK in c["body"]),
+                default=None)
+    if start is None:
+        return ""
+    answer, closed = [], False
+    for login, c in comments[start + 1:]:
+        if is_bot(login):
+            if closed or CLOSE_MARK not in c["body"]:
+                return ""
+            closed = True
+        elif end_text(c["body"]) == "":  # bare /end
+            continue
+        elif closed:
+            return ""
+        else:
+            answer.append(c["body"].strip())
+    return "\n\n".join(answer)
+
+
 def cmd_closed(thread_path, out_path):
     """The owner closed the Issue as completed: write a conclusion unless there is nothing new to conclude."""
     thread = json.loads(Path(thread_path).read_text(encoding="utf-8"))
@@ -884,7 +917,7 @@ def cmd_closed(thread_path, out_path):
     if not any(not is_bot(login) and end_text(c["body"]) != "" for login, c in comments[last_concl + 1:]):
         print("No comment of mine since the last conclusion, nothing to conclude")
         return
-    write_conclusion(thread, owner, close_comment(thread, owner), out_path)
+    write_conclusion(thread, owner, close_comment(thread, owner) or converge_answer(thread, owner), out_path)
 
 
 def extract_path(body):
@@ -908,8 +941,9 @@ def archive_text(existing, thread, owner):
     if conclusion:
         out += [conclusion["body"].strip(), ""]
     out += [ARCHIVE_HEADER, "", f"> 원본 Issue: {thread['url']}"]
-    if thread.get("closedAt"):  # completion date, read by card.py for the streak and recent list
-        out += [">", f"> {DONE_PREFIX}{to_kst(thread['closedAt']):%Y-%m-%d}"]
+    if thread.get("closedAt"):  # completion (or skip) date, read by card.py for the stats and the index
+        prefix = DONE_PREFIX if thread.get("stateReason") in (None, "", "COMPLETED") else SKIP_PREFIX
+        out += [">", f"> {prefix}{to_kst(thread['closedAt']):%Y-%m-%d}"]
     out.append("")
     for login, c in comments:
         if c is conclusion or (not is_bot(login) and end_text(c["body"]) == ""):  # bare /end is not a turn

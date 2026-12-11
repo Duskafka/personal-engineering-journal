@@ -88,6 +88,27 @@ def test_load_topics_and_discussion_metrics():
     assert (empty["comments"], empty["turns"], empty["open"]) == (0, 0, 0)
 
 
+def test_skipped_and_bare_commands():
+    with tempfile.TemporaryDirectory() as d:
+        root = Path(d)
+        write_topic(root, "a", "A 질문", "database", "2026-12-01", done="2026-12-01", comments=1)
+        path = root / "2026" / "12" / "2026-12-01-a.md"  # plus a bare /hint and a /hint with text
+        path.write_text(path.read_text(encoding="utf-8") + "### me · 2026-12-01 10:00\n\n/hint\n\n"
+                        "### me · 2026-12-01 10:01\n\n/hint 모르겠다\n\n", encoding="utf-8")
+        write_topic(root, "s", "S 질문", "network", "2026-12-02", comments=2)  # closed as not planned
+        path = root / "2026" / "12" / "2026-12-02-s.md"
+        path.write_text(path.read_text(encoding="utf-8").replace("issues/1\n", "issues/1\n>\n> 건너뜀: 2026-12-03\n"),
+                        encoding="utf-8")
+        topics = card.load_topics(root)
+    by_title = {t["title"]: t for t in topics}
+    assert by_title["A 질문"]["comments"] == 2  # the bare /hint is not counted
+    assert by_title["S 질문"]["done"] is None and by_title["S 질문"]["skipped"] == date(2026, 12, 3)
+    s = card.summarize(topics, WED)
+    assert (s["total"], s["open"], s["comments"]) == (1, 0, 2)  # skipped: neither done nor open
+    md = card.render_index(topics, s, ["database", "network"], str)
+    assert "| 건너뜀 12-03 | - | - |" in md
+
+
 def test_index():
     topics = [
         {"date": date(2026, 12, 1), "done": date(2026, 12, 3), "title": "a | b [x]", "category": "network",

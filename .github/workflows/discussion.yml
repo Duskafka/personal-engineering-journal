@@ -159,13 +159,13 @@ jobs:
           NUMBER: ${{ github.event.issue.number }}
         run: |
           gh issue close "$NUMBER"
-          gh issue view "$NUMBER" --json title,body,comments,url,closedAt > "$RUNNER_TEMP/thread.json"
+          gh issue view "$NUMBER" --json title,body,comments,url,closedAt,stateReason > "$RUNNER_TEMP/thread.json"
           python3 scripts/journal.py archive "$RUNNER_TEMP/thread.json"
           python3 scripts/card.py
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add topics/ stats/ BADGES.md docs/
-          git diff --cached --quiet || { git commit -m "archive: conclusion of #$NUMBER"; git push; }
+          git diff --cached --quiet || { git commit -m "archive: conclusion of #$NUMBER"; git pull --rebase origin main; git push; }
 
       # 결론을 올리기 전에 실패하면 로딩 댓글을 실패 안내로 바꾼다 (<!-- loading --> 표시는 남김).
       # 결론을 올린 뒤(닫기·기록 중) 실패하면 결론은 두고 새 댓글로 알린다
@@ -252,24 +252,28 @@ jobs:
           echo "done=1" >> "$GITHUB_OUTPUT"
 
       - name: Archive discussion
+        id: archive
         env:
           GH_TOKEN: ${{ github.token }}
           OWNER: ${{ github.repository_owner }}
           NUMBER: ${{ github.event.issue.number }}
           KIND: ${{ steps.conclude.outputs.done && 'conclusion' || 'discussion' }}
         run: |
-          gh issue view "$NUMBER" --json title,body,comments,url,closedAt > "$RUNNER_TEMP/thread.json"
+          gh issue view "$NUMBER" --json title,body,comments,url,closedAt,stateReason > "$RUNNER_TEMP/thread.json"
           python3 scripts/journal.py archive "$RUNNER_TEMP/thread.json"
           python3 scripts/card.py
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add topics/ stats/ BADGES.md docs/
-          git diff --cached --quiet || { git commit -m "archive: $KIND of #$NUMBER"; git push; }
+          git diff --cached --quiet || { git commit -m "archive: $KIND of #$NUMBER"; git pull --rebase origin main; git push; }
 
-      # 로딩 댓글이 있으면 그 자리를 실패 안내로 바꾼다 (<!-- loading --> 표시는 남김). 없으면 새 댓글.
+      # 결론 단계가 실패하면 로딩 댓글이 있으면 그 자리를, 없으면 새 댓글로 알린다 (<!-- loading --> 표시는 남김).
+      # 기록 단계가 실패하면 (push 충돌 등) 결론 댓글은 두고 새 댓글로 알린다.
+      # failure(): 기록 단계 실패로 Job이 실패해도 돈다 (상태 함수가 없으면 success() &&가 암묵적으로 붙음).
       # ponytail: 취소(timeout)는 다루지 않음. 남은 로딩 댓글은 표시 때문에 대화와 기록에 섞이지 않는다
       - name: Report failure
         if: >-
+          failure() ||
           steps.check.outcome == 'failure' ||
           steps.loading.outcome == 'failure' ||
           steps.conclude.outcome == 'failure'
@@ -277,11 +281,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           NUMBER: ${{ github.event.issue.number }}
           ID: ${{ steps.loading.outputs.id }}
+          CONCLUDE_FAILED: ${{ steps.check.outcome == 'failure' || steps.loading.outcome == 'failure' || steps.conclude.outcome == 'failure' }}
+          ARCHIVE_FAILED: ${{ steps.archive.outcome == 'failure' }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          msg="결론을 정리하지 못했습니다: $RUN_URL 토론 기록은 저장됐습니다. Reopen 후 다시 Close하면 결론 정리를 다시 시도합니다."
-          if [ -n "$ID" ]; then
-            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$ID" -f body="<!-- loading -->$msg" --silent
-          else
-            gh issue comment "$NUMBER" --body "$msg"
+          if [ "$CONCLUDE_FAILED" = true ]; then
+            msg="결론을 정리하지 못했습니다: $RUN_URL Reopen 후 다시 Close하면 결론 정리를 다시 시도합니다."
+            if [ -n "$ID" ]; then
+              gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$ID" -f body="<!-- loading -->$msg" --silent
+            else
+              gh issue comment "$NUMBER" --body "$msg"
+            fi
+          fi
+          if [ "$ARCHIVE_FAILED" = true ]; then
+            gh issue comment "$NUMBER" --body "토론 기록을 저장하지 못했습니다: $RUN_URL Reopen 후 다시 Close하면 다시 시도합니다."
           fi

@@ -254,6 +254,12 @@ def test_archive_completion_date():
     assert "> 원본 Issue: https://github.com/o/r/issues/1\n>\n> 완료: 2026-12-09\n" in closed
     reclosed = journal.archive_text(closed, {**THREAD, "closedAt": "2026-12-20T01:00:00Z"}, "me")
     assert "> 완료: 2026-12-20" in reclosed and "2026-12-09" not in reclosed
+    # closed as not planned: a skip line instead; reopened and closed as completed: done again
+    skipped = journal.archive_text("# Topic\n", {**THREAD, "closedAt": "2026-12-08T10:00:00Z",
+                                                 "stateReason": "NOT_PLANNED"}, "me")
+    assert "> 건너뜀: 2026-12-08\n" in skipped and "완료:" not in skipped
+    done = journal.archive_text(skipped, {**THREAD, "closedAt": "2026-12-09T10:00:00Z", "stateReason": "COMPLETED"}, "me")
+    assert "> 완료: 2026-12-09\n" in done and "건너뜀" not in done
 
 
 PROVIDERS = [
@@ -442,6 +448,24 @@ def test_reply_phase():
     closed = asked + [comment("me", "B"), comment("github-actions", "<!-- phase: close -->")]
     assert phase(*closed, comment("me", "더")) == "challenge"  # converge is asked only once
     assert phase(comment("me", "1"), comment("stranger", "<!-- phase: converge -->")) == "challenge"
+    # a bare command is not a comment with something to say; one with text is
+    counted = lambda *cs: journal.reply_phase({**THREAD, "comments": list(cs)}, "me", rule, None, {"hint": "x"})
+    assert counted(comment("me", "/hint"), bot(two), comment("me", "2")) == "challenge"
+    assert counted(comment("me", "/hint 1"), bot(two), comment("me", "2")) == "converge"
+
+
+def test_converge_answer():
+    asked = [comment("me", "1"), comment("github-actions", f"q\n\n{journal.CONVERGE_MARK}")]
+    close = comment("github-actions", f"{journal.CLOSE_TEXT}\n\n{journal.CLOSE_MARK}")
+    answer = lambda *cs: journal.converge_answer({**THREAD, "comments": asked + list(cs)}, "me")
+    assert journal.converge_answer({**THREAD, "comments": [comment("me", "1")]}, "me") == ""  # never asked
+    assert answer() == ""  # not answered
+    assert answer(comment("me", "B를 고른다. 확신도 4")) == "B를 고른다. 확신도 4"  # closed before the close reply
+    assert answer(comment("me", "B"), close) == "B"
+    assert answer(comment("me", "B"), close, comment("me", "/end")) == "B"  # bare /end right after it
+    assert answer(comment("me", "B"), close, comment("me", "그런데 더")) == ""  # I went on: the AI sums up
+    assert answer(comment("me", "/hint"), comment("github-actions", "실마리")) == ""  # a challenge reply came in
+    assert answer(comment("me", "B"), comment("me", "C도"), close) == "B\n\nC도"
 
 
 def test_question_count():
@@ -649,6 +673,14 @@ def test_closed():
     concl = at(comment("github-actions", journal.render_conclusion(CONCLUSION, "", "m")), early)
     assert run(closed([at(comment("me", "1"), early), concl])) is None
     assert run(closed([at(comment("me", "1"), early), concl, at(comment("me", "더"), early)]), [ai])
+    # answered the converge question, then closed (long after): my answer is the conclusion sentence
+    asked = [at(comment("me", "1"), early), at(comment("github-actions", f"q{journal.CONVERGE_MARK}"), early),
+             at(comment("me", "나는 B를 고른다"), early), at(comment("github-actions", journal.CLOSE_MARK), early)]
+    out = run(closed(asked), [ai])
+    assert out.startswith("## 결론\n\n나는 B를 고른다\n") and "직접 작성" in out
+    # bare /end instead of Close: the same
+    out = run_with_fake_chat(journal.cmd_conclude, {**THREAD, "comments": asked + [comment("me", "/end")]}, [ai])
+    assert out.startswith("## 결론\n\n나는 B를 고른다\n")
 
 
 def test_archive_with_conclusion():

@@ -22,7 +22,8 @@ from datetime import date, datetime, timedelta
 from urllib.parse import quote
 from xml.sax.saxutils import escape
 
-from journal import ARCHIVE_HEADER, CONCLUSION_HEADER, DONE_PREFIX, KST, ROOT, TOPICS, load_categories, load_config
+from journal import (ARCHIVE_HEADER, CONCLUSION_HEADER, DONE_PREFIX, KST, ROOT, SKIP_PREFIX, TOPICS, has_text,
+                     load_categories, load_commands, load_config)
 
 OUT = ROOT / "stats"
 GALLERY = ROOT / "BADGES.md"
@@ -59,6 +60,7 @@ KINDS = {
 }
 STYLES = ("flat", "flat-square", "for-the-badge", "plastic")
 DONE_LINE = re.compile(rf"^> {DONE_PREFIX}(\d{{4}}-\d{{2}}-\d{{2}})$", re.M)
+SKIP_LINE = re.compile(rf"^> {SKIP_PREFIX}(\d{{4}}-\d{{2}}-\d{{2}})$", re.M)
 COMMENT_HEADING = re.compile(r"^### (.+?) · \d{4}-\d{2}-\d{2} \d{2}:\d{2}$", re.M)
 CONCLUSION_CHARS = 60  # index column
 
@@ -79,8 +81,16 @@ def first_line(text):
     return next((x.strip().lstrip("#>-* ").strip() for x in text.splitlines() if x.strip()), "")
 
 
+def my_comments(archive, commands):
+    """My comments in an archived discussion. The archive holds only mine and the bot's ("AI"),
+    see journal.archive_text; a bare command ('/hint') is not counted."""
+    parts = COMMENT_HEADING.split(archive)  # [before, who, body, who, body, ...]
+    return sum(1 for who, body in zip(parts[1::2], parts[2::2]) if who != "AI" and has_text(body, commands))
+
+
 def load_topics(topics_dir):
-    """Every topic file, open (done=None) or completed. comments = my comments in the archived discussion."""
+    """Every topic file: open (done and skipped None), completed (done) or closed as not planned (skipped)."""
+    commands = load_commands()
     items = []
     for path in sorted(topics_dir.glob("*/*/*.md")):
         text = path.read_text(encoding="utf-8")
@@ -93,19 +103,22 @@ def load_topics(topics_dir):
             print(f"Skipping {path.name}: bad frontmatter ({e})")
             continue
         head, sep, archive = text.partition(f"\n{ARCHIVE_HEADER}\n")
-        done = None
+        done = skipped = None
         if sep:
-            m = DONE_LINE.search(archive)
-            done = date.fromisoformat(m.group(1)) if m else day  # older archives have no completion line
+            skip, m = SKIP_LINE.search(archive), DONE_LINE.search(archive)
+            if skip:
+                skipped = date.fromisoformat(skip.group(1))
+            else:
+                done = date.fromisoformat(m.group(1)) if m else day  # older archives have no completion line
         items.append({
             "date": day,
             "done": done,
+            "skipped": skipped,
             "title": title,
             "category": category,
             "difficulty": fm.get("difficulty", "").strip(),
             "path": path.relative_to(topics_dir).as_posix(),
-            # the archive holds only my comments and the bot's ("AI"), see journal.archive_text
-            "comments": sum(1 for who in COMMENT_HEADING.findall(archive) if who != "AI"),
+            "comments": my_comments(archive, commands),
             "conclusion": first_line(head.partition(f"\n{CONCLUSION_HEADER}\n")[2]),
         })
     return items
@@ -129,13 +142,13 @@ def weekly_streak(done_dates, today):
 
 
 def summarize(topics, today):
-    """Stats over completed topics; open ones only count towards "open"."""
+    """Stats over completed topics; open ones only count towards "open", skipped ones nowhere."""
     items = [t for t in topics if t.get("done")]
     counts = Counter(i["category"] for i in items)
     comments = sum(i.get("comments", 0) for i in items)
     return {
         "total": len(items),
-        "open": len(topics) - len(items),
+        "open": sum(1 for t in topics if not t.get("done") and not t.get("skipped")),
         "streak": weekly_streak([i["done"] for i in items], today),
         "comments": comments,
         "turns": round(comments / len(items), 1) if items else 0,
@@ -337,7 +350,12 @@ def render_index(topics, s, categories, link):
         md += [f"## {cat} ({len(rows)})", "",
                "| 날짜 | 주제 | 난이도 | 상태 | 내 댓글 | 결론 |", "|---|---|---|---|---|---|"]
         for t in rows:
-            status, comments = (f"완료 {t['done']:%m-%d}", t["comments"]) if t["done"] else ("진행 중", "-")
+            if t["done"]:
+                status, comments = f"완료 {t['done']:%m-%d}", t["comments"]
+            elif t.get("skipped"):
+                status, comments = f"건너뜀 {t['skipped']:%m-%d}", "-"
+            else:
+                status, comments = "진행 중", "-"
             c = t.get("conclusion", "")
             c = c if len(c) <= CONCLUSION_CHARS else c[:CONCLUSION_CHARS - 1].rstrip() + "…"
             md.append(f"| {t['date']} | [{cell(t['title'])}]({link(t['path'])}) | {t['difficulty'] or '-'} "
