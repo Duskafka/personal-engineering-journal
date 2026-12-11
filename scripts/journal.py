@@ -455,8 +455,11 @@ def command_help():
 
 def issue_body(md, rel_path, model):
     # The blank line before "---" matters: right under text it would turn that line into a heading.
+    # The same guidance is in every Issue, so it is folded. GitHub renders Markdown inside <details>
+    # only with a blank line after </summary> and before </details>.
     return (
         f"{strip_frontmatter(md).rstrip()}{signature(model)}\n---\n\n"
+        "<details>\n<summary>진행 방법 · 댓글 명령어 · 마무리</summary>\n\n"
         "**진행 방법**\n"
         "1. 위 '첫 댓글' 안내대로 토론 전 나의 생각을 적는다.\n"
         "2. 댓글을 달 때마다 AI가 반론 하나와 질문 하나로 답한다. 결론은 대신 내리지 않는다. "
@@ -466,6 +469,7 @@ def issue_body(md, rel_path, model):
         "4. Issue를 Close하면 결론(근거, 조건, 달라진 점, 공부할 것)이 댓글로 정리되고 "
         "토론 전체가 기록 파일에 남는다.\n\n"
         f"{command_help()}"
+        "</details>\n\n"
         f"<!-- file: {rel_path} -->\n"
     )
 

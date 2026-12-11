@@ -111,8 +111,11 @@ def test_render_and_recent_titles():
     assert "> 지금 직관으로 고른다면 위 '비교할 선택지' 중 무엇인가?" in md
     assert "```\n나는 ___를 고르겠다.\n이유: ___\n단, ___라면 다르게 고를 것 같다.\n```\n" in md
     assert "확신도" not in md and "확신도" not in body  # nobody is asked to rate confidence
-    sig = "다르게 고를 것 같다.\n```\n\n<sub>— `gemini/gemini-3.8-flash`</sub>\n\n---\n\n**진행 방법**"
+    sig = "다르게 고를 것 같다.\n```\n\n<sub>— `gemini/gemini-3.8-flash`</sub>\n\n---\n\n<details>\n<summary>"
     assert sig in body  # signature right under the topic, blank line before the divider
+    # the guidance repeated in every Issue is folded: blank lines inside <details> so its Markdown renders
+    assert "</summary>\n\n**진행 방법**\n" in body and "`/hint`" in body
+    assert body.index("**진행 방법**") < body.index("\n\n</details>\n\n<!-- file: ") and "## 첫 댓글" not in body.split("<details>")[1]
     assert journal.extract_path(body) == "topics/2026/12/2026-12-08-x.md"
     with tempfile.TemporaryDirectory() as d:
         p = Path(d) / "2026" / "12" / "2026-12-08-x.md"
