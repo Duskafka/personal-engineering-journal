@@ -132,6 +132,7 @@ git push -u origin main
 - **모를 때**: "모르겠다"고 쓰면 반론 대신 실마리 하나를 줍니다. 실마리 뒤에도 모르겠으면 그 논점은 결론의 "다음에 공부할 것"으로 넘기고 다른 항목으로 갑니다.
 - **되물을 때**: "무슨 말이야?"처럼 AI 질문의 뜻을 되물으면 새 반론 대신 질문을 쉬운 말과 예로 풀어 다시 묻습니다.
 - **AI의 생각**: 내 입장을 낸 뒤 "너라면?"처럼 AI의 생각을 물으면, 반론 대신 AI가 고를 선택지와 그 이유를 "하나의 관점"으로 두세 문장 밝히고 내 입장과 갈리는 지점을 묻습니다. 입장을 내기 전에 물으면 내 직관부터 묻습니다.
+- **버전**: 스택의 버전은 정해 두지 않습니다. 버전마다 다른 기능은 "가상 스레드(Java 21+)"처럼 필요한 버전을 밝혀 다룹니다(주제 선택지, 답글, 결론 모두).
 - **명령어 댓글**(`/hint` 등)은 단계를 바꾸지 않습니다.
 
 이 흐름의 근거:
@@ -225,7 +226,7 @@ git push -u origin main
 | 수렴 질문 기준 | `config.json` → `wrap_up` | `min_comments`(내 댓글 수, 기본 `3`, 1 이상)와 `min_checks`(논증 진행 항목 수, 기본 `4`, 1~5)를 모두 채우면 AI가 최종 입장을 묻는 수렴 질문을 한 번 함. Close와 `/end`는 언제든 쓸 수 있음 |
 | 난이도 | `config.json` → `difficulty` | `초급` / `중급` / `고급` 중 하나. 예약 실행의 기본값입니다. 아래 [난이도 기준](#난이도-기준) 참고 |
 | 내 경력 | `config.json` → `experience_years` | 정수 연차. `0`은 학생·취업 준비. 주제, 답글, 결론의 설명 깊이와 용어를 여기에 맞춥니다. 난이도와는 별개입니다 |
-| 내 스택 | `config.json` → `stack` | 예: `["Java", "Spring Boot", "JPA/Hibernate", "MySQL", "Redis", "Kafka"]`. 주제 소재와 답글의 코드·사례가 이 스택을 따릅니다 |
+| 내 스택 | `config.json` → `stack` | 예: `["Java", "Spring Boot", "JPA/Hibernate", "MySQL", "Redis", "Kafka"]`. 주제 소재와 답글의 코드·사례가 이 스택을 따릅니다. 버전은 적지 않아도 됩니다: 여러 버전을 두루 다루고, 버전마다 다른 기능은 "가상 스레드(Java 21+)"처럼 필요한 버전을 밝힙니다. 한 버전만 다루고 싶으면 `Java 21`처럼 적습니다 |
 | AI 순서 | `config.json` → `provider_order` | 쓸 provider 이름을 우선순위대로 나열. 아래 "AI provider" 참고 |
 | AI 실패 시 동작 | `config.json` → `provider_mode` | `fallback`(다음 provider로) / `single`(그대로 실패) |
 | AI 모델 | `config.json` → `providers` | 각 항목의 `model` |
