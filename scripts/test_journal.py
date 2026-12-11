@@ -172,6 +172,26 @@ def test_schedule():
     assert journal.skip_reason(weekdays, 3, wed, False, None) is None  # count unknown: don't block
 
 
+def test_stale_topics():
+    def issue(n, created, logins=(), reason=""):
+        return {"number": n, "createdAt": created, "stateReason": reason,
+                "comments": [{"author": {"login": x}, "body": "x"} for x in logins]}
+
+    now = journal.datetime(2026, 12, 13, 7, 17, tzinfo=journal.KST)  # the scheduled run
+    issues = [issue(5, "2026-12-10T11:00:40Z"),                     # 12-10 20:00 KST: 3 days, skipped
+              issue(6, "2026-12-10T15:30:00Z"),                     # 12-11 00:30 KST: 2 days (3 by the UTC date)
+              issue(7, "2026-12-01T00:00:00Z", ["me"]),              # a comment of mine, even a bare /hint: kept
+              issue(8, "2026-12-01T00:00:00Z", ["stranger", "github-actions"]),  # nobody else's counts
+              issue(9, "2026-12-01T00:00:00Z", reason="REOPENED")]  # brought back on purpose: kept
+    assert journal.stale_topics(issues, "me", 3, now) == [5, 8]
+    assert journal.stale_topics(issues, "me", 4, now) == [8]
+    assert journal.stale_topics(issues, "me", 0, now) == []  # 0 = never
+    assert journal.load_skip_days({}) == 0 and journal.load_skip_days({"skip_after_days": 3}) == 3
+    for bad in (-1, 1.5, "3", True, None):
+        assert raises(journal.load_skip_days, {"skip_after_days": bad}), bad
+    journal.load_skip_days(json.loads((journal.ROOT / "config.json").read_text(encoding="utf-8")))
+
+
 def test_parse_request():
     form = ("### 분야\n\ndatabase\n\n### 난이도\n\n고급\n\n### 키워드\n\n  낙관적   락 \n")
     assert journal.parse_request(form) == {"category": "database", "difficulty": "고급", "keyword": "낙관적 락"}

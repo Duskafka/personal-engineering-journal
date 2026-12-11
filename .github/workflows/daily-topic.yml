@@ -57,6 +57,31 @@ jobs:
           printf '%s' "$BODY" > "$RUNNER_TEMP/request.md"
           python3 scripts/journal.py request "$RUNNER_TEMP/request.md"
 
+      # 내 댓글 없이 skip_after_days일이 지난 주제는 건너뜀(not planned)으로 닫는다. Reopen한 주제는 닫지 않는다.
+      # GITHUB_TOKEN으로 닫으면 discussion.yml이 트리거되지 않으므로 기록·카드·커밋을 여기서 한다 (conclude Job과 같은 이유).
+      # 안내 댓글의 <!-- loading --> 표시는 실패 안내처럼 대화와 기록에서 빠지게 한다. Count open topics보다 먼저 돌아 빈자리를 만든다
+      - name: Skip stale topics
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          gh issue list --label topic --state open --limit 500 --json number,createdAt,stateReason,comments > "$RUNNER_TEMP/open.json"
+          stale=$(python3 scripts/journal.py stale "$RUNNER_TEMP/open.json") # 대입이라 설정 오류면 단계가 실패함
+          skipped=""
+          for n in $stale; do
+            gh issue close "$n" --reason "not planned" --comment '<!-- loading -->내 댓글이 없는 채로 config.json의 skip_after_days 일수가 지나 건너뜀으로 닫았습니다. 이어서 토론하려면 Reopen하세요. Reopen한 주제는 다시 자동으로 닫지 않습니다.'
+            gh issue view "$n" --json title,body,comments,url,closedAt,stateReason > "$RUNNER_TEMP/thread.json"
+            python3 scripts/journal.py archive "$RUNNER_TEMP/thread.json"
+            skipped="$skipped #$n"
+          done
+          [ -n "$skipped" ] || exit 0
+          python3 scripts/card.py
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add topics/ stats/ BADGES.md docs/
+          git diff --cached --quiet || { git commit -m "archive: skipped$skipped"; git pull --rebase origin main; git push; }
+
       - name: Count open topics
         id: open
         if: github.event_name == 'schedule'

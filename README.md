@@ -14,6 +14,7 @@
 ```text
 매일 07:17 KST (또는 수동 실행, 또는 내가 연 "주제 요청" Issue)
   └─ daily-topic.yml
+       ├─ 예약 실행만: 내 댓글 없이 skip_after_days일이 지난 주제를 건너뜀(not planned)으로 닫고 기록 커밋
        ├─ 예약 실행만: 요일(topic_days)·열린 주제 수(max_open_topics) 확인, 해당하면 건너뜀
        ├─ 로딩 Issue를 먼저 엶 (요청 Issue면 그 본문을 로딩으로 바꿈)
        ├─ AI로 주제 생성 (config.json 분야 순환, 최근 주제와 중복 회피)
@@ -112,7 +113,7 @@ git push -u origin main
 5. **Close로 마무리.** Issue를 Close하면 결론이 정리되어 댓글로 달립니다. 댓글 맨 앞에 `/end`(또는 `/end 내 결론`)를 써도 같습니다. 기준을 채우기 전이라도 언제든 마무리할 수 있습니다.
 6. **기록 확인.** 1~2분 뒤 해당 주제 파일에 `## 결론`과 `## 토론 기록` 섹션이 커밋됩니다.
 
-하루에 끝내지 않아도 됩니다. Issue를 열어 둔 채 며칠에 걸쳐 이어가도 됩니다. `Close as not planned`로 닫으면 결론 없이 토론 기록만 정리되고, 고민 완료·주 연속·내 댓글·평균 턴에 들어가지 않습니다(색인에는 `건너뜀`). 다시 열었다가 닫으면 기록이 최신 내용으로 다시 정리됩니다. 결론은 마지막 결론 뒤에 내 댓글이 새로 있을 때만 다시 정리합니다.
+하루에 끝내지 않아도 됩니다. Issue를 열어 둔 채 며칠에 걸쳐 이어가도 됩니다. `Close as not planned`로 닫으면 결론 없이 토론 기록만 정리되고, 고민 완료·주 연속·내 댓글·평균 턴에 들어가지 않습니다(색인에는 `건너뜀`). 내 댓글이 하나도 없이 3일(`skip_after_days`)이 지난 주제는 예약 실행이 알아서 이렇게 닫습니다. 그 주제를 이어서 하려면 Reopen합니다. Reopen한 주제는 다시 자동으로 닫지 않습니다. 다시 열었다가 닫으면 기록이 최신 내용으로 다시 정리됩니다. 결론은 마지막 결론 뒤에 내 댓글이 새로 있을 때만 다시 정리합니다.
 
 **토론 진행 방식.** 토론은 아래 단계로 흘러갑니다. 단계는 답글에 보이지 않고, 봇 답글에 숨긴 `<!-- phase: ... -->` 표시로 코드가 판단합니다.
 
@@ -222,6 +223,7 @@ git push -u origin main
 | 관심 분야 | `config.json` → `categories` | 영어 소문자 kebab-case로 추가·삭제. 예: `message-queue`. 이 이름이 그대로 Issue 라벨이 되고, 처음 쓰일 때 라벨이 자동 생성됩니다. **`.github/ISSUE_TEMPLATE/topic-request.yml`의 분야 목록도 같이 바꿉니다** (`scripts/test_journal.py`가 둘이 다르면 알려 줌) |
 | 주제 받는 요일 | `config.json` → `topic_days` | `mon` `tue` `wed` `thu` `fri` `sat` `sun` 중 고름. 예: 평일만 `["mon", "tue", "wed", "thu", "fri"]`. 지우면 매일 |
 | 밀린 주제 제한 | `config.json` → `max_open_topics` | 열린 topic Issue가 이 수 이상이면 예약 실행이 새 주제를 만들지 않음. 기본 `3`, `0`이면 제한 없음 |
+| 방치 주제 건너뜀 | `config.json` → `skip_after_days` | 내 댓글이 하나도 없이 연 날부터 이 일수(KST 날짜 기준)가 지난 topic Issue를 예약 실행이 `not planned`로 닫고 기록함(색인 `건너뜀`). 새 주제를 만들기 전에 닫으므로 밀린 주제 제한에 덜 걸림. Reopen한 Issue는 닫지 않음. 기본 `3`, `0`이면 끔 |
 | 답글 말투 | `config.json` → `reply_tone` | `존댓말`(기본) / `반말` / `평서체`. 토론 답글이 이 말투만 씁니다 |
 | 수렴 질문 기준 | `config.json` → `wrap_up` | `min_comments`(내 댓글 수, 기본 `3`, 1 이상)와 `min_checks`(논증 진행 항목 수, 기본 `4`, 1~5)를 모두 채우면 AI가 최종 입장을 묻는 수렴 질문을 한 번 함. Close와 `/end`는 언제든 쓸 수 있음 |
 | 난이도 | `config.json` → `difficulty` | `초급` / `중급` / `고급` 중 하나. 예약 실행의 기본값입니다. 아래 [난이도 기준](#난이도-기준) 참고 |
@@ -466,6 +468,8 @@ GEMINI_API_KEY="<키>" python scripts/journal.py topic
 | `No valid conclusion returned` | AI가 두 번 모두 결론 형식(JSON)을 지키지 않음. `/end`였으면 Issue가 열린 채로 남으므로 다시 `/end`를 쓰거나 Close. Close였으면 Reopen 후 다시 Close |
 | `wrap_up needs ...` | `config.json`의 `wrap_up` 값 범위 확인 (`min_comments` 1 이상, `min_checks` 1~5) |
 | `reply_tone must be one of` | `config.json`의 `reply_tone`이 `반말`/`존댓말`/`평서체`가 아님 |
+| `skip_after_days must be ...` | `config.json`의 `skip_after_days`가 0 이상의 정수가 아님 (`"3"`처럼 따옴표를 붙이면 안 됨) |
+| 주제가 저절로 닫힘 | 내 댓글 없이 `skip_after_days`일이 지나 예약 실행이 건너뜀으로 닫은 것. 이어서 하려면 Reopen(다시 자동으로 닫지 않음). 끄려면 `skip_after_days`를 `0`으로 |
 | push 실패 | 브랜치 보호 규칙이 봇 커밋을 막는지 확인 |
 | 프로필 카드가 안 바뀜 | 이미지 캐시 때문에 몇 분 기다림. `stats/` 커밋이 있는지 확인 |
 | 웹 페이지가 404 | `Settings → Pages`가 켜져 있고 폴더가 `/docs`인지 확인 |

@@ -12,6 +12,7 @@ Usage:
   journal.py reply <thread.json> <out.md>  # env: OWNER
   journal.py conclude <thread.json> <out.md>  # env: OWNER; writes nothing unless the latest comment is /end
   journal.py archive <thread.json>         # env: OWNER
+  journal.py stale <issues.json>           # env: OWNER; prints the open topic Issues to close as skipped
   CHECK=1 journal.py topic|reply|conclude|closed ...  # stop right before the AI call: write the
                                            # loading comment, output `loading` (nothing if there is no work)
 
@@ -283,6 +284,14 @@ def load_schedule(cfg):
     if type(limit) is not int or limit < 0:  # type() check: bool is an int subclass
         raise ValueError("config.json: max_open_topics must be an integer >= 0 (0 = no limit)")
     return days, limit
+
+
+def load_skip_days(cfg):
+    """skip_after_days: a topic with no comment of mine this many days after it opened is closed as skipped (0 = never)."""
+    days = cfg.get("skip_after_days", 0)
+    if type(days) is not int or days < 0:  # type() check: bool is an int subclass
+        raise ValueError("config.json: skip_after_days must be an integer >= 0 (0 = never)")
+    return days
 
 
 def skip_reason(days, limit, now, exists_today, open_topics):
@@ -969,9 +978,30 @@ def cmd_archive(thread_path):
     print(f"Archived discussion into {rel}")
 
 
+def stale_topics(issues, owner, days, now):
+    """Open topic Issues (`gh issue list --json number,createdAt,stateReason,comments`) with no comment of mine
+    `days` or more KST dates after they opened. One I reopened is kept: I brought it back on purpose."""
+    if not days:
+        return []
+    return [i["number"] for i in issues
+            if i.get("stateReason") != "REOPENED"
+            and not any((c.get("author") or {}).get("login") == owner for c in i.get("comments", []))
+            and (now.date() - to_kst(i["createdAt"]).date()).days >= days]
+
+
+def cmd_stale(issues_path):
+    try:
+        days = load_skip_days(load_config())
+    except ValueError as e:
+        sys.exit(str(e))
+    issues = json.loads(Path(issues_path).read_text(encoding="utf-8"))
+    for n in stale_topics(issues, os.environ["OWNER"], days, datetime.now(KST)):
+        print(n)
+
+
 if __name__ == "__main__":
     cmds = {"topic": cmd_topic, "request": cmd_request, "reply": cmd_reply, "conclude": cmd_conclude,
-            "closed": cmd_closed, "archive": cmd_archive}
+            "closed": cmd_closed, "archive": cmd_archive, "stale": cmd_stale}
     if len(sys.argv) < 2 or sys.argv[1] not in cmds:
         sys.exit(__doc__)
     cmds[sys.argv[1]](*sys.argv[2:])

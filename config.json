@@ -23,6 +23,7 @@
   "stack": ["Java", "Spring Boot", "JPA/Hibernate", "MySQL", "PostgreSQL", "Redis", "Kafka", "Spring Security", "Docker", "Prometheus", "Grafana"],
   "topic_days": ["mon", "tue", "wed", "thu", "fri", "sat", "sun"],
   "max_open_topics": 3,
+  "skip_after_days": 3,
   "wrap_up": {"min_comments": 3, "min_checks": 4},
   "reply_tone": "존댓말",
   "provider_order": ["copilot", "gemini", "groq", "cloudflare"],
