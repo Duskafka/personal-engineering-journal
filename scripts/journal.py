@@ -732,11 +732,11 @@ def reply_system(thread, owner, commands, phase="challenge"):
                    f"{commands[name]}\n")
     elif phase == "converge":
         system += ("\n\n## 이번 답글: 수렴\n\n"
-                   "아래 지시는 위의 '역할', '질문 유형', '형식'보다 우선한다. '하지 않는 것', '진행도', 한국어 규칙은 그대로 지킨다.\n\n"
-                   "- 반론하지 않는다. 남은 쟁점이 있으면 한 문장으로만 짚는다.\n"
-                   "- 사용자가 입장을 정리하도록 질문을 한 문장으로만 쓴다: 처음 고른 선택지와 지금 고르는 선택지는 무엇이고, "
-                   "달라졌다면 무엇 때문인가.\n"
-                   "- 사용자가 AI의 생각을 물었으면 위 'AI의 생각을 물을 때'대로 관점을 먼저 밝히고, 질문은 이 수렴 질문으로 쓴다.\n"
+                   "아래 지시는 위의 '역할', '질문 유형', '되물을 때', '형식'보다 우선한다. "
+                   "'하지 않는 것', '진행도', 한국어 규칙은 그대로 지킨다.\n\n"
+                   "- 반론하지 않는다. 질문도 쓰지 않는다. 입장을 정리하는 질문은 시스템이 답글 뒤에 붙인다.\n"
+                   "- 사용자가 되물었으면 뜻을 한두 문장으로 푼다. AI의 생각을 물었으면 위 'AI의 생각을 물을 때'대로 "
+                   "관점만 밝힌다. 그 밖에는 남은 쟁점을 한 문장으로만 짚는다.\n"
                    "- 사용자의 입장을 대신 정리하지 않는다.\n")
     else:
         target, todo = pick_target(thread, owner)
@@ -744,7 +744,30 @@ def reply_system(thread, owner, commands, phase="challenge"):
             system += ("\n\n## 이번 답글이 겨냥할 항목\n\n"
                        f"{target}. 아직 채우지 못한 항목은 {', '.join(todo)}이다 (지난 답글까지의 판정). "
                        "이번 댓글로 이미 채웠다면 남은 다른 항목을 겨냥한다.\n")
+    options = topic_bullets(thread, "비교할 선택지")
+    if options:  # last, so a long thread cannot push the decision out of the model's view
+        numbers = topic_bullets(thread, "실무 맥락")
+        system = (system.rstrip() + "\n\n## 이번 토론의 선택지\n\n" + bullets(options) + "\n\n"
+                   + (f"실무 맥락 수치: {' · '.join(numbers)}\n\n" if numbers else "")
+                   + "반론, 반례, 실마리, 질문은 모두 위 선택지 중 무엇을 고를지를 가르는 논점만 다룬다. "
+                   "모든 선택지에 똑같이 걸리는 한계(예: DB 커넥션 풀, DB 처리량)는 쓰지 않는다. "
+                   "질문에는 위 선택지 이름을 하나 이상 쓴다.\n")
     return system
+
+
+def topic_bullets(thread, heading):
+    """Bullets under '## heading' in the Issue body (see render), or [] for a body without that section."""
+    body = thread["body"].replace("\r\n", "\n")
+    m = re.search(rf"^## {re.escape(heading)}\n(.*?)(?=^## |\Z)", body, re.M | re.S)
+    return [line[2:].strip() for line in m[1].splitlines() if line.startswith("- ")] if m else []
+
+
+def converge_question(thread):
+    """Fixed, not AI-written: a weak model asked about the latest tangent instead of the topic's options (#6)."""
+    options = topic_bullets(thread, "비교할 선택지")
+    among = ", ".join(f"'{o}'" for o in options) if options else "'비교할 선택지'"
+    return (f"\n\n**입장 정리**: 처음 고른 선택지와 지금 고르는 선택지는 {among} 중 무엇이고, "
+            "달라졌다면 무엇 때문인가요?")
 
 
 def pick_target(thread, owner):
@@ -790,22 +813,24 @@ def cmd_reply(thread_path, out_path):
         Path(out_path).write_text(f"{CLOSE_TEXT}\n\n{CLOSE_MARK}\n", encoding="utf-8")
         return
     ask = system
-    for attempt in range(2):  # one retry when the reply asks more than one question; then it is posted as is
+    limit = 0 if phase == "converge" else 1  # converge: the code appends the only question
+    for attempt in range(2):  # one retry when the reply asks too many questions; then it is posted as is
         text, model = chat(ask, messages, providers, mode)
         body, checked = split_progress(text)
         n = question_count(body)
-        if n <= 1:
+        if n <= limit:
             break
         print(f"{model} asked {n} questions", file=sys.stderr)
         ask = system + (f"\n\n## 다시 쓰기\n\n방금 쓴 답글에 물음표가 {n}개 있었다. "
-                        "반론은 평서문으로 바꾸고, 질문은 마지막 한 문장만 남긴다.\n")
+                        + ("모든 문장을 평서문으로 바꾼다.\n" if limit == 0 else
+                           "반론은 평서문으로 바꾸고, 질문은 마지막 한 문장만 남긴다.\n"))
     if checked is not None:  # off-format progress line: leave progress out of this reply
         body += progress_block(checked | previous_progress(thread, owner))
     target = pick_target(thread, owner)[0] if phase == "challenge" and not command else None
     if target:  # what this reply aimed at, so the next one moves on
         body += f"\n\n<!-- target: {target} -->"
     if phase == "converge":
-        body += f"{CONVERGE_NOTE}\n\n{CONVERGE_MARK}"
+        body += f"{converge_question(thread)}{CONVERGE_NOTE}\n\n{CONVERGE_MARK}"
     Path(out_path).write_text(body + signature(model), encoding="utf-8")
 
 
@@ -816,7 +841,7 @@ def parse_conclusion(text, mine):
     """Validate the conclusion JSON. 'conclusion' may be empty only when I wrote it myself (mine)."""
     c = json_object(text)
     c.setdefault("corrections", [])  # the newest field: a model that leaves it out found nothing to correct
-    for f in ("conclusion", "changes"):
+    for f in ("conclusion", "choice", "changes"):  # no default for choice: '' reads as '고르지 않음'
         if not isinstance(c.get(f), str):
             raise ValueError(f"{f} must be a string")
     for f in CONCLUSION_LISTS:
@@ -837,6 +862,7 @@ def render_conclusion(c, mine, model):
     fixes = f"**AI 사실 확인**\n\n{items(c['corrections'], '')}\n\n" if c["corrections"] else ""
     return (
         f"{CONCLUSION_HEADER}\n\n{(mine or c['conclusion']).strip()}\n\n"
+        f"**고른 선택지**: {' '.join(c['choice'].split()) or '고르지 않음'}\n\n"
         f"**근거**\n\n{items(c['reasons'], '토론에서 다루지 않음')}\n\n"
         f"{fixes}"
         f"**적용 조건과 한계**\n\n{items(c['conditions'], '토론에서 다루지 않음')}\n\n"

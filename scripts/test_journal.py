@@ -117,6 +117,11 @@ def test_render_and_recent_titles():
     assert "</summary>\n\n**진행 방법**\n" in body and "`/hint`" in body
     assert body.index("**진행 방법**") < body.index("\n\n</details>\n\n<!-- file: ") and "## 첫 댓글" not in body.split("<details>")[1]
     assert journal.extract_path(body) == "topics/2026/12/2026-12-08-x.md"
+    # the reply reads the options and numbers back from the Issue body, also when GitHub stored it with CRLF
+    for b in (body, body.replace("\n", "\r\n")):
+        assert journal.topic_bullets({"body": b}, "비교할 선택지") == ["선택지 1", "선택지 2"]
+        assert journal.topic_bullets({"body": b}, "실무 맥락") == ["트래픽: 평소의 8배", "지연: p99 500ms"]
+    assert journal.topic_bullets(THREAD, "비교할 선택지") == []  # an older body without the section
     with tempfile.TemporaryDirectory() as d:
         p = Path(d) / "2026" / "12" / "2026-12-08-x.md"
         p.parent.mkdir(parents=True)
@@ -558,6 +563,7 @@ def test_reply_progress_and_end():
     assert "## 사용자\n\n- 경력:" in SYSTEMS[0]  # the reply knows my experience and stack
     assert "## 이번 답글이 겨냥할 항목\n\n주장. 아직 채우지 못한 항목은 주장, 반례, 조건이다" in SYSTEMS[0]  # 대안 met
     assert "## 말투\n\n존댓말" in SYSTEMS[0]  # config.json reply_tone
+    assert "## 이번 토론의 선택지" not in SYSTEMS[0]  # this body has no options section
     assert out.startswith("반론\n\n<!-- progress: 11110 -->") and "진행도:" not in out  # 3 from AI + 대안 before
     assert "<!-- target: 주장 -->" in out  # what this reply aimed at
     assert "phase" not in out and out.rstrip().endswith("<sub>— `fake/m`</sub>")
@@ -572,17 +578,25 @@ def test_reply_progress_and_end():
 
     # rule (3, 4) met: the converge question, then a fixed wrap-up without the AI, then challenge again
     met = comment("github-actions", "q" + journal.progress_block({"주장", "반례", "조건", "대안"}))
-    thread = {**THREAD, "comments": [comment("me", "1"), comment("me", "2"), met, comment("me", "3")]}
-    out = run_with_fake_chat(journal.cmd_reply, thread, ["지금은 무엇을 고르고, 왜 달라졌는가?"])
+    body = journal.issue_body(journal.render(parse(VALID), "2026-12-08", "m"), "topics/2026/12/2026-12-08-x.md", "m")
+    thread = {**THREAD, "body": body, "comments": [comment("me", "1"), comment("me", "2"), met, comment("me", "3")]}
+    out = run_with_fake_chat(journal.cmd_reply, thread, ["지금은 무엇을 고르고, 왜 달라졌는가?", "남은 쟁점은 X다."])
     assert "## 이번 답글: 수렴" in SYSTEMS[0] and "확신도" not in SYSTEMS[0]
     assert "AI의 생각을 물었으면" in SYSTEMS[0] and "## AI의 생각을 물을 때" in SYSTEMS[0]  # '너라면?' still answered
-    assert "Close with comment" in out and "<!-- phase: converge -->" in out and "target" not in out
+    assert ("## 이번 토론의 선택지\n\n- 선택지 1\n- 선택지 2\n\n"
+            "실무 맥락 수치: 트래픽: 평소의 8배 · 지연: p99 500ms\n") in SYSTEMS[0]
+    assert "모든 문장을 평서문으로" in SYSTEMS[1]  # converge: the AI asks nothing, the code asks the question
+    assert out.startswith("남은 쟁점은 X다.") and out.count("?") == 1
+    assert "**입장 정리**: 처음 고른 선택지와 지금 고르는 선택지는 '선택지 1', '선택지 2' 중 무엇이고" in out
+    assert out.index("**입장 정리**") < out.index("Close with comment")
+    assert "<!-- phase: converge -->" in out and "target" not in out
+    assert "'비교할 선택지' 중 무엇이고" in journal.converge_question(THREAD)  # an older body without options
     thread["comments"] += [comment("github-actions", out), comment("me", "B를 고른다")]
     out = run_with_fake_chat(journal.cmd_reply, thread, [])  # no AI call
     assert out.startswith(journal.CLOSE_TEXT) and "<!-- phase: close -->" in out and "?" not in out
     thread["comments"] += [comment("github-actions", out), comment("me", "하나 더")]
     run_with_fake_chat(journal.cmd_reply, thread, ["반론.\n\n질문?"])
-    assert "## 이번 답글: 수렴" not in SYSTEMS[0]
+    assert "## 이번 답글: 수렴" not in SYSTEMS[0] and "## 이번 토론의 선택지\n\n- 선택지 1" in SYSTEMS[0]
 
     ended = {**THREAD, "comments": [comment("me", "1"), comment("me", "/end")]}
     assert run_with_fake_chat(journal.cmd_reply, ended, []) is None  # the conclude job handles /end
@@ -648,7 +662,7 @@ def test_loading():
     assert ET.fromstring(svg).find("{*}title").text == "noise" and svg.count("@keyframes") == 6
 
 
-CONCLUSION ={"conclusion": "캐시는 정합성 요구가 약한 읽기에만 쓴다.", "reasons": ["읽기 비율이 높다"],
+CONCLUSION ={"conclusion": "캐시는 정합성 요구가 약한 읽기에만 쓴다.", "choice": "선택지 1", "reasons": ["읽기 비율이 높다"],
               "corrections": [], "conditions": ["쓰기가 잦으면 틀린다"], "changes": "", "to_study": ["Outbox 패턴"],
               "supplement": ["캐시 스탬피드는?"]}
 
@@ -658,14 +672,16 @@ def test_conclusion():
     no_study = {k: v for k, v in CONCLUSION.items() if k != "to_study"}
     for bad in ({**CONCLUSION, "reasons": "x"}, {**CONCLUSION, "supplement": [""]}, {**CONCLUSION, "changes": None},
                 {**CONCLUSION, "conclusion": " "}, no_study, {**CONCLUSION, "corrections": "x"},
-                {**CONCLUSION, "corrections": [1]}):
+                {**CONCLUSION, "corrections": [1]}, {k: v for k, v in CONCLUSION.items() if k != "choice"}):
         assert raises(journal.parse_conclusion, json.dumps(bad), ""), bad
     assert journal.parse_conclusion(json.dumps({**CONCLUSION, "conclusion": ""}), "내 결론")  # mine fills it
     no_fix = {k: v for k, v in CONCLUSION.items() if k != "corrections"}
     assert journal.parse_conclusion(json.dumps(no_fix), "")["corrections"] == []  # left out: nothing to correct
 
     ai = journal.render_conclusion(CONCLUSION, "", "fake/m")
-    assert ai.startswith("## 결론\n\n캐시는 정합성 요구가 약한 읽기에만 쓴다.\n\n**근거**\n\n- 읽기 비율이 높다\n\n**적용 조건과 한계**")
+    assert ai.startswith("## 결론\n\n캐시는 정합성 요구가 약한 읽기에만 쓴다.\n\n**고른 선택지**: 선택지 1\n\n"
+                         "**근거**\n\n- 읽기 비율이 높다\n\n**적용 조건과 한계**")
+    assert "**고른 선택지**: 고르지 않음\n" in journal.render_conclusion({**CONCLUSION, "choice": " "}, "", "m")
     assert "사실 확인" not in ai  # nothing to correct: no block, not '없음'
     fixed = journal.render_conclusion({**CONCLUSION, "corrections": ["'WebFlux에서는 JPA를 못 쓴다' →  별도 스레드에서는 쓸 수 있다"]},
                                       "", "m")
