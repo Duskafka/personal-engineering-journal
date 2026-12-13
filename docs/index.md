@@ -13,13 +13,13 @@ layout: default
 
 # 주제 색인
 
-완료 4 · 진행 중 2 · 주 연속 1주 · 내 댓글 20 · 평균 토론 턴 5.0
+완료 5 · 진행 중 1 · 주 연속 1주 · 내 댓글 25 · 평균 토론 턴 5.0
 
 ## spring (1)
 
 | 날짜 | 주제 | 난이도 | 상태 | 내 댓글 | 결론 |
 |---|---|---|---|---|---|
-| 2026-12-10 | [주문 저장과 Kafka 이벤트 발행의 불일치를 줄이려면 Spring에서 어떤 처리 방식을 선택해야 할까?](https://github.com/Duskafka/personal-engineering-journal/blob/main/topics/2026/12/2026-12-10-spring-kafka-transaction-boundary.md) | 중급 | 진행 중 | - | - |
+| 2026-12-10 | [주문 저장과 Kafka 이벤트 발행의 불일치를 줄이려면 Spring에서 어떤 처리 방식을 선택해야 할까?](https://github.com/Duskafka/personal-engineering-journal/blob/main/topics/2026/12/2026-12-10-spring-kafka-transaction-boundary.md) | 중급 | 완료 12-13 | 5 | 복구 방법은 다음과 같은 방법이 있다고 생각해 |
 
 ## database (2)
 
