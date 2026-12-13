@@ -9,3 +9,4 @@
 - [x] 2026-12-10 · [주문 저장과 Kafka 이벤트 발행의 불일치를 줄이려면 Spring에서 어떤 처리 방식을 선택해야 할까?](topics/2026/12/2026-12-10-spring-kafka-transaction-boundary.md) · 완료 2026-12-13
 - [x] 2026-12-11 · [외부 응답을 기다리는 연결이 많아지는 Spring Boot 서비스에서 블로킹 스레드 방식과 논블로킹 이벤트 루프 방식 중 무엇을 선택할까?](topics/2026/12/2026-12-11-blocking-vs-nonblocking-io.md) · 완료 2026-12-12
 - [ ] 2026-12-12 · [상품 목록 조회에서 복합 인덱스의 컬럼 순서와 단일 컬럼 인덱스 조합 중 무엇을 선택할까?](topics/2026/12/2026-12-12-product-list-index-order.md)
+- [ ] 2026-12-13 · [인기 상품 상세 캐시가 만료될 때 원본 조회 폭주를 막기 위해 어떤 갱신 방식을 선택할까?](topics/2026/12/2026-12-13-cache-stampede-refresh-strategy.md)

@@ -4,7 +4,7 @@
 
 지금까지 받은 모든 주제입니다. 체크는 [CHECKLIST.md](https://github.com/Duskafka/personal-engineering-journal/blob/main/CHECKLIST.md)에서 합니다.
 
-완료 5 · 남음 2 · 주 연속 1주
+완료 5 · 남음 3 · 주 연속 1주
 
 ## spring (1)
 
@@ -18,6 +18,12 @@
 |---|---|---|---|
 | 2026-12-12 | [상품 목록 조회에서 복합 인덱스의 컬럼 순서와 단일 컬럼 인덱스 조합 중 무엇을 선택할까?](2026/12/2026-12-12-product-list-index-order.md) | 중급 | 남음 |
 | 2026-12-07 | [데이터베이스의 정합성을 유지하면서 읽기 성능을 높이기 위해 비정규화를 도입할 때, 어느 지점까지 감수하고 어떤 대체 수단을 선택해야 하는가?](2026/12/2026-12-07-database-denormalization-consistency-tradeoff.md) | 중급 | 완료 12-08 |
+
+## cache (1)
+
+| 날짜 | 주제 | 난이도 | 상태 |
+|---|---|---|---|
+| 2026-12-13 | [인기 상품 상세 캐시가 만료될 때 원본 조회 폭주를 막기 위해 어떤 갱신 방식을 선택할까?](2026/12/2026-12-13-cache-stampede-refresh-strategy.md) | 중급 | 남음 |
 
 ## operating-system (1)
 
