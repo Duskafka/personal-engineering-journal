@@ -1,0 +1,31 @@
+name: Checklist
+
+# CHECKLIST.md에서 [ ]를 [x]로 바꿔 push하면, 새로 체크한 줄 끝에 '· 완료 YYYY-MM-DD'(KST 오늘)를 붙이고
+# 체크를 푼 줄에서는 날짜를 뗀 뒤 카드·배지·색인을 갱신해 커밋한다 (card.py).
+# GITHUB_TOKEN으로 한 push는 Workflow를 다시 트리거하지 않으므로 이 커밋과 daily-topic.yml의 커밋은 여기로 돌아오지 않는다.
+on:
+  push:
+    branches: [main]
+    paths: [CHECKLIST.md]
+
+permissions:
+  contents: write # 완료일과 카드 커밋
+
+jobs:
+  stamp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: journal-commit
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Stamp completion dates
+        run: |
+          git pull --ff-only origin main # 대기하는 사이 다른 커밋이 들어왔을 수 있음
+          python3 scripts/card.py
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add CHECKLIST.md stats/ BADGES.md topics/README.md docs/
+          git diff --cached --quiet || { git commit -m "checklist: stamp completion dates"; git push; }

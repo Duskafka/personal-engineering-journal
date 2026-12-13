@@ -2,6 +2,7 @@
 import tempfile
 from pathlib import Path
 
+import journal
 import release_notes
 import setup
 
@@ -31,6 +32,8 @@ def test_reset_topics():
         assert sorted(p.relative_to(root).as_posix() for p in root.rglob("*")) == [
             "2026", "2026/12", "2026/12/keep.txt", "README.md"]  # emptied folders gone, other files kept
         assert setup.reset_topics(root) == 0
+    # main() rewrites CHECKLIST.md to the header; card.main() then keeps it as is when no topic is left
+    assert journal.sync_checklist(journal.CHECKLIST_HEAD, [], "2026-12-13") == journal.CHECKLIST_HEAD
 
 
 def test_release_notes():

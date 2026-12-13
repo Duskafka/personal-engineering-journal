@@ -2,7 +2,7 @@ name: Daily Topic
 
 on:
   schedule:
-    - cron: '17 22 * * *' # 07:17 KST. 정각은 GitHub가 더 늦게 돌려서 분을 비켜 둠 (그래도 지연될 수 있음). 요일·밀린 주제 규칙은 config.json
+    - cron: '17 22 * * *' # 07:17 KST. 정각은 GitHub가 더 늦게 돌려서 분을 비켜 둠 (그래도 지연될 수 있음). 요일 규칙은 config.json topic_days
   workflow_dispatch:
     inputs:
       category:
@@ -16,114 +16,24 @@ on:
         type: choice
         options: [config, 초급, 중급, 고급]
         default: config
-  issues:
-    types: [opened] # 주제 요청 Issue (.github/ISSUE_TEMPLATE/topic-request.yml)
 
 permissions:
-  contents: write         # 주제 파일 커밋
-  issues: write           # 주제 Issue 생성·담당자 지정, 요청 Issue를 주제로 변경
+  contents: write         # 주제 파일, CHECKLIST.md, 카드 커밋
   copilot-requests: write # Copilot CLI (GITHUB_TOKEN 인증)
 
 jobs:
   topic:
-    # 주제 요청은 저장소 소유자가 연 request 라벨 Issue만 처리한다 (다른 사람이 연 Issue는 Job이 건너뜀)
-    if: >-
-      github.event_name != 'issues' ||
-      (github.event.issue.user.login == github.repository_owner &&
-       contains(github.event.issue.labels.*.name, 'request'))
     runs-on: ubuntu-latest
     timeout-minutes: 20 # Copilot CLI 한 번 실행에 최대 5분
-    # discussion.yml의 archive Job과 같은 그룹: 커밋 충돌 방지.
-    # Job 단위라 건너뛴 Job(남이 연 Issue)은 대기열을 차지하지 않는다.
+    # checklist.yml과 같은 그룹: 커밋 충돌 방지
     concurrency:
       group: journal-commit
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Ensure labels
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh label create topic --color 0E8A16 --description 'Daily engineering topic' --force
-          gh label create request --color FBCA04 --description 'Topic request (Issue form)' --force
-
-      - name: Read request
-        id: req
-        if: github.event_name == 'issues'
-        env:
-          BODY: ${{ github.event.issue.body }} # 신뢰하지 않는 텍스트: run에 직접 넣지 않고 env로만 전달
-        run: |
-          printf '%s' "$BODY" > "$RUNNER_TEMP/request.md"
-          python3 scripts/journal.py request "$RUNNER_TEMP/request.md"
-
-      # 내 댓글 없이 skip_after_days일이 지난 주제는 건너뜀(not planned)으로 닫는다. Reopen한 주제는 닫지 않는다.
-      # GITHUB_TOKEN으로 닫으면 discussion.yml이 트리거되지 않으므로 기록·카드·커밋을 여기서 한다 (conclude Job과 같은 이유).
-      # 안내 댓글의 <!-- loading --> 표시는 실패 안내처럼 대화와 기록에서 빠지게 한다. Count open topics보다 먼저 돌아 빈자리를 만든다
-      - name: Skip stale topics
-        if: github.event_name == 'schedule'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          OWNER: ${{ github.repository_owner }}
-        run: |
-          gh issue list --label topic --state open --limit 500 --json number,createdAt,stateReason,comments > "$RUNNER_TEMP/open.json"
-          stale=$(python3 scripts/journal.py stale "$RUNNER_TEMP/open.json") # 대입이라 설정 오류면 단계가 실패함
-          skipped=""
-          for n in $stale; do
-            gh issue close "$n" --reason "not planned" --comment '<!-- loading -->내 댓글이 없는 채로 config.json의 skip_after_days 일수가 지나 건너뜀으로 닫았습니다. 이어서 토론하려면 Reopen하세요. Reopen한 주제는 다시 자동으로 닫지 않습니다.'
-            gh issue view "$n" --json title,body,comments,url,closedAt,stateReason > "$RUNNER_TEMP/thread.json"
-            python3 scripts/journal.py archive "$RUNNER_TEMP/thread.json"
-            skipped="$skipped #$n"
-          done
-          [ -n "$skipped" ] || exit 0
-          python3 scripts/card.py
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add topics/ stats/ BADGES.md docs/
-          git diff --cached --quiet || { git commit -m "archive: skipped$skipped"; git pull --rebase origin main; git push; }
-
-      - name: Count open topics
-        id: open
-        if: github.event_name == 'schedule'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: echo "count=$(gh issue list --label topic --state open --limit 500 --json number --jq length)" >> "$GITHUB_OUTPUT"
-
-      # 로딩 표시 (README '로딩 표시'): 주제를 만들 차례면 로딩 애니메이션부터 보이고, 주제가 나오면 그 Issue를 주제로 바꾼다.
-      # Check는 AI를 부르기 직전에 멈춘다. 요일 제외·밀린 주제처럼 만들지 않는 실행에서는 아무것도 띄우지 않는다
-      - name: Check
-        id: check
-        env:
-          CHECK: 1
-          EVENT_NAME: ${{ github.event_name }}
-          CATEGORY: ${{ steps.req.outputs.category || inputs.category }}
-          KEYWORD: ${{ steps.req.outputs.keyword || inputs.keyword }}
-          DIFFICULTY: ${{ steps.req.outputs.difficulty || inputs.difficulty }}
-          OPEN_TOPICS: ${{ steps.open.outputs.count }}
-        run: python3 scripts/journal.py topic
-
-      # 요청 Issue는 본문을 로딩으로 바꾼다 (원문은 $RUNNER_TEMP/request.md, 실패하면 되돌림).
-      # 예약·수동 실행은 로딩 Issue를 먼저 연다. 라벨은 주제가 나온 뒤에 붙인다: Count open topics와 archive Job에 걸리지 않게
-      - name: Show loading
-        id: loading
-        if: steps.check.outputs.loading
-        env:
-          GH_TOKEN: ${{ github.token }}
-          LOADING: ${{ steps.check.outputs.loading }}
-          NUMBER: ${{ github.event.issue.number }} # 요청 Issue일 때만 값이 있음
-          OWNER: ${{ github.repository_owner }}
-        run: |
-          if [ -n "$NUMBER" ]; then
-            gh issue edit "$NUMBER" --body-file "$LOADING"
-          else
-            url=$(gh issue create --title "[$(TZ=Asia/Seoul date +%F)] 오늘의 주제를 고르는 중…" --body-file "$LOADING" --assignee "$OWNER")
-            NUMBER=${url##*/}
-          fi
-          echo "number=$NUMBER" >> "$GITHUB_OUTPUT"
-
       - name: Generate topic
         id: topic
-        if: steps.loading.outputs.number
         env:
           # AI provider 키. 등록하지 않은 Secret은 빈 값이 됨 (순서와 모드는 config.json provider_order, provider_mode)
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -132,64 +42,25 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           EVENT_NAME: ${{ github.event_name }}
-          # 수동 실행 입력 또는 요청 Issue 값. 예약 실행에서는 빈 값 = 순환 분야, config 난이도
-          CATEGORY: ${{ steps.req.outputs.category || inputs.category }}
-          KEYWORD: ${{ steps.req.outputs.keyword || inputs.keyword }}
-          DIFFICULTY: ${{ steps.req.outputs.difficulty || inputs.difficulty }}
-          OPEN_TOPICS: ${{ steps.open.outputs.count }} # 예약 실행에서만 사용 (config.json max_open_topics)
+          # 수동 실행 입력. 예약 실행에서는 빈 값 = 순환 분야, config 난이도
+          CATEGORY: ${{ inputs.category }}
+          KEYWORD: ${{ inputs.keyword }}
+          DIFFICULTY: ${{ inputs.difficulty }}
         run: python3 scripts/journal.py topic
 
-      - name: Commit topic and update issue
-        if: steps.topic.outputs.path != ''
+      # 주제를 만들지 않은 예약 실행(요일 제외, 오늘 이미 있음)에도 주 연속 기록이 맞도록 카드는 매번 갱신한다.
+      # card.py가 CHECKLIST.md에 새 주제 줄을 더한다. AI가 쓰는 사이 내가 CHECKLIST.md를 push했을 수 있으니
+      # 그 줄을 쓰기 전에 받아 온다 (새 주제 파일은 아직 추적하지 않는 파일이라 pull과 겹치지 않음)
+      - name: Commit
         env:
-          GH_TOKEN: ${{ github.token }}
-          TOPIC_PATH: ${{ steps.topic.outputs.path }}
           TITLE: ${{ steps.topic.outputs.title }}
-          ISSUE_BODY: ${{ steps.topic.outputs.issue_body }}
-          LABELS: ${{ steps.topic.outputs.labels }} # topic,<category>,... (validated against config.json)
-          NUMBER: ${{ steps.loading.outputs.number }} # 로딩을 띄운 Issue (요청 Issue 또는 새로 연 Issue)
-          REQUEST: ${{ github.event.issue.number }}   # 요청 Issue일 때만 값이 있음
-          OWNER: ${{ github.repository_owner }}       # 주제 Issue 담당자
         run: |
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          python3 scripts/card.py # profile card: keeps the weekly streak current even on days nothing is closed
-          git add "$TOPIC_PATH" stats/ BADGES.md topics/README.md docs/
-          git commit -m "topic: $TITLE"
-          git pull --rebase origin main # AI가 쓰는 사이 들어온 다른 push 위에 올린다
-          git push
-          # Category labels: create on first use, leave existing ones untouched
-          for l in $(echo "$LABELS" | tr ',' ' '); do
-            [ "$l" = topic ] || gh label create "$l" --color 1D76DB 2>/dev/null || true
-          done
-          # 로딩 Issue를 주제 Issue로 바꾼다. 요청 Issue면 request 라벨도 뗀다 (따옴표 없는 확장: 값이 있을 때만 두 인자가 됨)
-          gh issue edit "$NUMBER" --title "$TITLE" --body-file "$ISSUE_BODY" --add-label "$LABELS" --add-assignee "$OWNER" ${REQUEST:+--remove-label request}
-
-      # 주제를 만들지 않은 예약 실행(요일 제외, 밀린 주제, 오늘 이미 있음)에도 주 연속 기록이 맞도록 카드만 갱신
-      - name: Refresh card
-        if: steps.topic.outputs.path == ''
-        run: |
+          git pull --ff-only origin main
           python3 scripts/card.py
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add stats/ BADGES.md topics/README.md docs/
-          git diff --cached --quiet || { git commit -m "stats: refresh card"; git pull --rebase origin main; git push; }
-
-      # 요청 Issue: 로딩으로 바꾼 본문을 원래 요청으로 되돌리고 실패를 알린다.
-      # 예약·수동 실행: 먼저 연 로딩 Issue를 실패 안내로 바꾸고 not planned로 닫는다 (라벨이 없어 archive Job은 돌지 않음)
-      - name: Report failure
-        if: failure() || cancelled()
-        env:
-          GH_TOKEN: ${{ github.token }}
-          NUMBER: ${{ steps.loading.outputs.number }}
-          REQUEST: ${{ github.event.issue.number }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          msg="주제를 만들지 못했습니다. 실행 로그에서 원인을 확인하세요: $RUN_URL"
-          if [ -n "$REQUEST" ]; then
-            [ -z "$NUMBER" ] || gh issue edit "$REQUEST" --body-file "$RUNNER_TEMP/request.md"
-            gh issue comment "$REQUEST" --body "$msg"
-          elif [ -n "$NUMBER" ]; then
-            gh issue edit "$NUMBER" --title "[$(TZ=Asia/Seoul date +%F)] 주제 생성 실패" --body "$msg"
-            gh issue close "$NUMBER" --reason "not planned"
-          fi
+          git add CHECKLIST.md topics/ stats/ BADGES.md docs/
+          git diff --cached --quiet && exit 0
+          msg=${TITLE:+topic: $TITLE}
+          git commit -m "${msg:-stats: refresh card}"
+          git push
