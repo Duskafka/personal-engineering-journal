@@ -10,3 +10,4 @@
 - [x] 2026-12-11 · [외부 응답을 기다리는 연결이 많아지는 Spring Boot 서비스에서 블로킹 스레드 방식과 논블로킹 이벤트 루프 방식 중 무엇을 선택할까?](topics/2026/12/2026-12-11-blocking-vs-nonblocking-io.md) · 완료 2026-12-12
 - [ ] 2026-12-12 · [상품 목록 조회에서 복합 인덱스의 컬럼 순서와 단일 컬럼 인덱스 조합 중 무엇을 선택할까?](topics/2026/12/2026-12-12-product-list-index-order.md)
 - [ ] 2026-12-13 · [인기 상품 상세 캐시가 만료될 때 원본 조회 폭주를 막기 위해 어떤 갱신 방식을 선택할까?](topics/2026/12/2026-12-13-cache-stampede-refresh-strategy.md)
+- [ ] 2026-12-14 · [Kafka에서 같은 주문 이벤트가 재처리될 때 멱등성 기록을 어디에 두고 중복 부수효과를 막아야 하는가?](topics/2026/12/2026-12-14-kafka-consumer-idempotency-record-location.md)

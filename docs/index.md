@@ -13,7 +13,7 @@ layout: default
 
 # 주제 색인
 
-완료 5 · 남음 3 · 주 연속 1주
+완료 5 · 남음 4 · 주 연속 1주
 
 ## spring (1)
 
@@ -33,6 +33,12 @@ layout: default
 | 날짜 | 주제 | 난이도 | 상태 |
 |---|---|---|---|
 | 2026-12-13 | [인기 상품 상세 캐시가 만료될 때 원본 조회 폭주를 막기 위해 어떤 갱신 방식을 선택할까?](https://github.com/Duskafka/personal-engineering-journal/blob/main/topics/2026/12/2026-12-13-cache-stampede-refresh-strategy.md) | 중급 | 남음 |
+
+## messaging (1)
+
+| 날짜 | 주제 | 난이도 | 상태 |
+|---|---|---|---|
+| 2026-12-14 | [Kafka에서 같은 주문 이벤트가 재처리될 때 멱등성 기록을 어디에 두고 중복 부수효과를 막아야 하는가?](https://github.com/Duskafka/personal-engineering-journal/blob/main/topics/2026/12/2026-12-14-kafka-consumer-idempotency-record-location.md) | 중급 | 남음 |
 
 ## operating-system (1)
 
