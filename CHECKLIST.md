@@ -11,3 +11,4 @@
 - [ ] 2026-12-12 · [상품 목록 조회에서 복합 인덱스의 컬럼 순서와 단일 컬럼 인덱스 조합 중 무엇을 선택할까?](topics/2026/12/2026-12-12-product-list-index-order.md)
 - [ ] 2026-12-13 · [인기 상품 상세 캐시가 만료될 때 원본 조회 폭주를 막기 위해 어떤 갱신 방식을 선택할까?](topics/2026/12/2026-12-13-cache-stampede-refresh-strategy.md)
 - [ ] 2026-12-14 · [Kafka에서 같은 주문 이벤트가 재처리될 때 멱등성 기록을 어디에 두고 중복 부수효과를 막아야 하는가?](topics/2026/12/2026-12-14-kafka-consumer-idempotency-record-location.md)
+- [ ] 2026-12-15 · [Spring Boot 주문 처리 서비스의 계정별 잔액을 공유 맵에서 갱신할 때 전역 잠금, 키별 잠금, 원자적 재시도 중 어느 방식으로 직렬화할까?](topics/2026/12/2026-12-15-choose-concurrency-control-for-account-balance.md)
