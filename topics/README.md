@@ -4,7 +4,7 @@
 
 지금까지 받은 모든 주제입니다. 체크는 [CHECKLIST.md](https://github.com/Duskafka/personal-engineering-journal/blob/main/CHECKLIST.md)에서 합니다.
 
-완료 5 · 남음 5 · 주 연속 1주
+완료 5 · 남음 6 · 주 연속 1주
 
 ## spring (1)
 
@@ -36,6 +36,12 @@
 | 날짜 | 주제 | 난이도 | 상태 |
 |---|---|---|---|
 | 2026-12-15 | [Spring Boot 주문 처리 서비스의 계정별 잔액을 공유 맵에서 갱신할 때 전역 잠금, 키별 잠금, 원자적 재시도 중 어느 방식으로 직렬화할까?](2026/12/2026-12-15-choose-concurrency-control-for-account-balance.md) | 중급 | 남음 |
+
+## jvm (1)
+
+| 날짜 | 주제 | 난이도 | 상태 |
+|---|---|---|---|
+| 2026-12-16 | [Spring Boot 결제 서비스의 응답 지연을 줄이기 위해 G1 GC 튜닝, ZGC 전환, 힙 크기 상향 중 어느 선택을 우선해야 할까?](2026/12/2026-12-16-jvm-gc-strategy-for-latency.md) | 중급 | 남음 |
 
 ## operating-system (1)
 
