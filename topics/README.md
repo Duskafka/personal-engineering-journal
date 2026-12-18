@@ -4,7 +4,7 @@
 
 지금까지 받은 모든 주제입니다. 체크는 [CHECKLIST.md](https://github.com/Duskafka/personal-engineering-journal/blob/main/CHECKLIST.md)에서 합니다.
 
-완료 5 · 남음 7 · 주 연속 1주
+완료 5 · 남음 8 · 주 연속 1주
 
 ## spring (1)
 
@@ -49,6 +49,12 @@
 |---|---|---|---|
 | 2026-12-17 | [Spring 서비스에서 소켓과 파일이 늘어 Linux 파일 디스크립터가 부족해질 때, 프로세스 상한을 높일지 연결 수를 제한할지 재사용을 늘릴지 어떻게 결정할까?](2026/12/2026-12-17-linux-file-descriptor-capacity.md) | 중급 | 남음 |
 | 2026-12-11 | [외부 응답을 기다리는 연결이 많아지는 Spring Boot 서비스에서 블로킹 스레드 방식과 논블로킹 이벤트 루프 방식 중 무엇을 선택할까?](2026/12/2026-12-11-blocking-vs-nonblocking-io.md) | 중급 | 완료 12-12 |
+
+## network (1)
+
+| 날짜 | 주제 | 난이도 | 상태 |
+|---|---|---|---|
+| 2026-12-18 | [Spring Boot 서비스가 외부 HTTP 장애를 견뎌야 할 때 재시도 예산과 서킷 브레이커 중 어느 경계를 선택해야 할까?](2026/12/2026-12-18-http-retry-circuit-boundary.md) | 중급 | 남음 |
 
 ## testing (2)
 
