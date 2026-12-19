@@ -4,7 +4,7 @@
 
 지금까지 받은 모든 주제입니다. 체크는 [CHECKLIST.md](https://github.com/Duskafka/personal-engineering-journal/blob/main/CHECKLIST.md)에서 합니다.
 
-완료 5 · 남음 8 · 주 연속 1주
+완료 5 · 남음 9 · 주 연속 1주
 
 ## spring (1)
 
@@ -55,6 +55,12 @@
 | 날짜 | 주제 | 난이도 | 상태 |
 |---|---|---|---|
 | 2026-12-18 | [Spring Boot 서비스가 외부 HTTP 장애를 견뎌야 할 때 재시도 예산과 서킷 브레이커 중 어느 경계를 선택해야 할까?](2026/12/2026-12-18-http-retry-circuit-boundary.md) | 중급 | 남음 |
+
+## api-design (1)
+
+| 날짜 | 주제 | 난이도 | 상태 |
+|---|---|---|---|
+| 2026-12-19 | [상품 목록 API의 뒤늦은 추가와 대량 삭제가 모두 발생할 때, 각 페이지가 누락과 중복을 얼마나 줄이는 방식으로 페이지네이션을 선택해야 하는가?](2026/12/2026-12-19-stable-product-list-pagination.md) | 중급 | 남음 |
 
 ## testing (2)
 
