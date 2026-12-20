@@ -4,7 +4,7 @@
 
 지금까지 받은 모든 주제입니다. 체크는 [CHECKLIST.md](https://github.com/Duskafka/personal-engineering-journal/blob/main/CHECKLIST.md)에서 합니다.
 
-완료 5 · 남음 9 · 주 연속 1주
+완료 5 · 남음 10 · 주 연속 1주
 
 ## spring (1)
 
@@ -61,6 +61,12 @@
 | 날짜 | 주제 | 난이도 | 상태 |
 |---|---|---|---|
 | 2026-12-19 | [상품 목록 API의 뒤늦은 추가와 대량 삭제가 모두 발생할 때, 각 페이지가 누락과 중복을 얼마나 줄이는 방식으로 페이지네이션을 선택해야 하는가?](2026/12/2026-12-19-stable-product-list-pagination.md) | 중급 | 남음 |
+
+## security (1)
+
+| 날짜 | 주제 | 난이도 | 상태 |
+|---|---|---|---|
+| 2026-12-20 | [Spring Boot의 사용자 인증에서 권한 변경과 탈퇴를 즉시 반영하려면 서버 세션, 무상태 JWT, Redis 기반 JWT 무효화 중 어떤 방식으로 토큰 검증을 설계해야 하는가?](2026/12/2026-12-20-spring-security-token-revocation.md) | 중급 | 남음 |
 
 ## testing (2)
 

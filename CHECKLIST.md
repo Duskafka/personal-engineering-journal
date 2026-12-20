@@ -16,3 +16,4 @@
 - [ ] 2026-12-17 · [Spring 서비스에서 소켓과 파일이 늘어 Linux 파일 디스크립터가 부족해질 때, 프로세스 상한을 높일지 연결 수를 제한할지 재사용을 늘릴지 어떻게 결정할까?](topics/2026/12/2026-12-17-linux-file-descriptor-capacity.md)
 - [ ] 2026-12-18 · [Spring Boot 서비스가 외부 HTTP 장애를 견뎌야 할 때 재시도 예산과 서킷 브레이커 중 어느 경계를 선택해야 할까?](topics/2026/12/2026-12-18-http-retry-circuit-boundary.md)
 - [ ] 2026-12-19 · [상품 목록 API의 뒤늦은 추가와 대량 삭제가 모두 발생할 때, 각 페이지가 누락과 중복을 얼마나 줄이는 방식으로 페이지네이션을 선택해야 하는가?](topics/2026/12/2026-12-19-stable-product-list-pagination.md)
+- [ ] 2026-12-20 · [Spring Boot의 사용자 인증에서 권한 변경과 탈퇴를 즉시 반영하려면 서버 세션, 무상태 JWT, Redis 기반 JWT 무효화 중 어떤 방식으로 토큰 검증을 설계해야 하는가?](topics/2026/12/2026-12-20-spring-security-token-revocation.md)
