@@ -13,7 +13,7 @@ layout: default
 
 # 주제 색인
 
-완료 5 · 남음 10 · 주 연속 1주
+완료 5 · 남음 11 · 주 연속 0주
 
 ## spring (1)
 
@@ -77,10 +77,11 @@ layout: default
 |---|---|---|---|
 | 2026-12-20 | [Spring Boot의 사용자 인증에서 권한 변경과 탈퇴를 즉시 반영하려면 서버 세션, 무상태 JWT, Redis 기반 JWT 무효화 중 어떤 방식으로 토큰 검증을 설계해야 하는가?](https://github.com/Duskafka/personal-engineering-journal/blob/main/topics/2026/12/2026-12-20-spring-security-token-revocation.md) | 중급 | 남음 |
 
-## testing (2)
+## testing (3)
 
 | 날짜 | 주제 | 난이도 | 상태 |
 |---|---|---|---|
+| 2026-12-21 | [외부 결제 API의 타임아웃과 재시도 복구를 검증할 때, 단위 수준의 가짜 구현과 실제 HTTP 경계의 대역 중 무엇을 테스트 경계로 선택할까?](https://github.com/Duskafka/personal-engineering-journal/blob/main/topics/2026/12/2026-12-21-payment-api-timeout-retry-test-boundary.md) | 중급 | 남음 |
 | 2026-12-09 | [공유 데이터로 묶인 테스트가 새벽 1시에만 실패할 때, 테스트 격리와 실행 속도 중 무엇을 우선해 재설계할 것인가?](https://github.com/Duskafka/personal-engineering-journal/blob/main/topics/2026/12/2026-12-09-test-isolation-under-time-pressure.md) | 초급 | 완료 12-11 |
 | 2026-12-09 | [배포 속도를 유지하면서 장애를 조기에 발견하는 테스트 계층은 어디까지 자동화하고 수동 검증에 맡겨야 하는가?](https://github.com/Duskafka/personal-engineering-journal/blob/main/topics/2026/12/2026-12-09-balancing-test-automation-and-release-confidence.md) | 중급 | 남음 |
 
