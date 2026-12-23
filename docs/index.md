@@ -13,7 +13,7 @@ layout: default
 
 # 주제 색인
 
-완료 5 · 남음 12 · 주 연속 0주
+완료 5 · 남음 13 · 주 연속 0주
 
 ## spring (1)
 
@@ -90,6 +90,12 @@ layout: default
 | 날짜 | 주제 | 난이도 | 상태 |
 |---|---|---|---|
 | 2026-12-22 | [Spring Boot 주문 서비스의 지연 시간과 오류가 동시에 변할 때, 장애를 감지할 신호 조합과 임계값을 무엇을 기준으로 정할까?](https://github.com/Duskafka/personal-engineering-journal/blob/main/topics/2026/12/2026-12-22-spring-observability-alert-signals.md) | 중급 | 남음 |
+
+## infra (1)
+
+| 날짜 | 주제 | 난이도 | 상태 |
+|---|---|---|---|
+| 2026-12-23 | [컨테이너로 배포된 Spring Boot 서비스의 비밀값을 즉시 변경하되 재시작 시간을 줄이려면 프로세스 재시작과 동적 갱신 중 어떤 운영 방식을 선택해야 하는가?](https://github.com/Duskafka/personal-engineering-journal/blob/main/topics/2026/12/2026-12-23-spring-secret-refresh-deployment.md) | 중급 | 남음 |
 
 ## system-design (1)
 

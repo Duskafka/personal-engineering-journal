@@ -19,3 +19,4 @@
 - [ ] 2026-12-20 · [Spring Boot의 사용자 인증에서 권한 변경과 탈퇴를 즉시 반영하려면 서버 세션, 무상태 JWT, Redis 기반 JWT 무효화 중 어떤 방식으로 토큰 검증을 설계해야 하는가?](topics/2026/12/2026-12-20-spring-security-token-revocation.md)
 - [ ] 2026-12-21 · [외부 결제 API의 타임아웃과 재시도 복구를 검증할 때, 단위 수준의 가짜 구현과 실제 HTTP 경계의 대역 중 무엇을 테스트 경계로 선택할까?](topics/2026/12/2026-12-21-payment-api-timeout-retry-test-boundary.md)
 - [ ] 2026-12-22 · [Spring Boot 주문 서비스의 지연 시간과 오류가 동시에 변할 때, 장애를 감지할 신호 조합과 임계값을 무엇을 기준으로 정할까?](topics/2026/12/2026-12-22-spring-observability-alert-signals.md)
+- [ ] 2026-12-23 · [컨테이너로 배포된 Spring Boot 서비스의 비밀값을 즉시 변경하되 재시작 시간을 줄이려면 프로세스 재시작과 동적 갱신 중 어떤 운영 방식을 선택해야 하는가?](topics/2026/12/2026-12-23-spring-secret-refresh-deployment.md)
