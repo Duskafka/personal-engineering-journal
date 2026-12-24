@@ -4,7 +4,7 @@
 
 지금까지 받은 모든 주제입니다. 체크는 [CHECKLIST.md](https://github.com/Duskafka/personal-engineering-journal/blob/main/CHECKLIST.md)에서 합니다.
 
-완료 5 · 남음 13 · 주 연속 0주
+완료 5 · 남음 14 · 주 연속 0주
 
 ## spring (1)
 
@@ -87,6 +87,12 @@
 | 날짜 | 주제 | 난이도 | 상태 |
 |---|---|---|---|
 | 2026-12-23 | [컨테이너로 배포된 Spring Boot 서비스의 비밀값을 즉시 변경하되 재시작 시간을 줄이려면 프로세스 재시작과 동적 갱신 중 어떤 운영 방식을 선택해야 하는가?](2026/12/2026-12-23-spring-secret-refresh-deployment.md) | 중급 | 남음 |
+
+## architecture (1)
+
+| 날짜 | 주제 | 난이도 | 상태 |
+|---|---|---|---|
+| 2026-12-24 | [주문 결제 과정의 재고 예약·할인 적용·주문 검증 규칙을 도메인 모델과 애플리케이션 계층 중 어디에 배치해야 하는가?](2026/12/2026-12-24-order-domain-rule-placement.md) | 중급 | 남음 |
 
 ## system-design (1)
 
