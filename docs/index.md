@@ -13,7 +13,7 @@ layout: default
 
 # 주제 색인
 
-완료 5 · 남음 14 · 주 연속 0주
+완료 5 · 남음 15 · 주 연속 0주
 
 ## spring (1)
 
@@ -103,10 +103,11 @@ layout: default
 |---|---|---|---|
 | 2026-12-24 | [주문 결제 과정의 재고 예약·할인 적용·주문 검증 규칙을 도메인 모델과 애플리케이션 계층 중 어디에 배치해야 하는가?](https://github.com/Duskafka/personal-engineering-journal/blob/main/topics/2026/12/2026-12-24-order-domain-rule-placement.md) | 중급 | 남음 |
 
-## system-design (1)
+## system-design (2)
 
 | 날짜 | 주제 | 난이도 | 상태 |
 |---|---|---|---|
+| 2026-12-25 | [보고서 생성에 수십 초가 걸리고 동시 요청도 몰릴 수 있을 때, 요청 처리와 완료 알림을 어떤 방식으로 설계할까?](https://github.com/Duskafka/personal-engineering-journal/blob/main/topics/2026/12/2026-12-25-long-running-report-workflow.md) | 중급 | 남음 |
 | 2026-12-08 | [트래픽 급증으로 모든 요청을 제시간에 처리할 수 없을 때, 핵심 기능의 지연 시간을 지키면서 어떤 요청을 제한하거나 지연해야 할까?](https://github.com/Duskafka/personal-engineering-journal/blob/main/topics/2026/12/2026-12-08-overload-management-priorities.md) | 중급 | 완료 12-08 |
 
 {% endraw %}
