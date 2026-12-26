@@ -4,7 +4,13 @@
 
 지금까지 받은 모든 주제입니다. 체크는 [CHECKLIST.md](https://github.com/Duskafka/personal-engineering-journal/blob/main/CHECKLIST.md)에서 합니다.
 
-완료 5 · 남음 15 · 주 연속 0주
+완료 5 · 남음 16 · 주 연속 0주
+
+## java (1)
+
+| 날짜 | 주제 | 난이도 | 상태 |
+|---|---|---|---|
+| 2026-12-26 | [동시 요청이 몰리는 Spring Boot 상품 배치 변환에서 순차 반복문, 순차 스트림, 병렬 스트림 중 어떤 처리 방식으로 CPU 비용과 지연 시간을 균형 있게 설계할까?](2026/12/2026-12-26-java-list-transformation-concurrency.md) | 중급 | 남음 |
 
 ## spring (1)
 
