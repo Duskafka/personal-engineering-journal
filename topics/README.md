@@ -4,7 +4,7 @@
 
 지금까지 받은 모든 주제입니다. 체크는 [CHECKLIST.md](https://github.com/Duskafka/personal-engineering-journal/blob/main/CHECKLIST.md)에서 합니다.
 
-완료 5 · 남음 17 · 주 연속 0주
+완료 5 · 남음 18 · 주 연속 0주
 
 ## java (1)
 
@@ -18,6 +18,12 @@
 |---|---|---|---|
 | 2026-12-27 | [Spring Boot로 5,000건의 주문 상태를 일괄 변경할 때 롤백 범위와 락 보유 시간을 줄이려면 단일 트랜잭션, 청크별 트랜잭션, 건별 독립 트랜잭션 중 어느 경계를 선택할까?](2026/12/2026-12-27-spring-batch-transaction-boundaries.md) | 중급 | 남음 |
 | 2026-12-10 | [주문 저장과 Kafka 이벤트 발행의 불일치를 줄이려면 Spring에서 어떤 처리 방식을 선택해야 할까?](2026/12/2026-12-10-spring-kafka-transaction-boundary.md) | 중급 | 완료 12-13 |
+
+## jpa (1)
+
+| 날짜 | 주제 | 난이도 | 상태 |
+|---|---|---|---|
+| 2026-12-28 | [주문 목록 한 페이지의 조회 방식으로 페치 조인, 엔티티 그래프, DTO 직접 조회 중 무엇을 선택해 연관 데이터의 지연과 일관성을 맞추어야 하는가?](2026/12/2026-12-28-jpa-list-loading-strategy.md) | 중급 | 남음 |
 
 ## database (2)
 
