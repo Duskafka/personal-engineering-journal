@@ -13,7 +13,7 @@ layout: default
 
 # 주제 색인
 
-완료 5 · 남음 19 · 주 연속 0주
+완료 5 · 남음 20 · 주 연속 0주
 
 ## java (1)
 
@@ -42,10 +42,11 @@ layout: default
 | 2026-12-12 | [상품 목록 조회에서 복합 인덱스의 컬럼 순서와 단일 컬럼 인덱스 조합 중 무엇을 선택할까?](https://github.com/Duskafka/personal-engineering-journal/blob/main/topics/2026/12/2026-12-12-product-list-index-order.md) | 중급 | 남음 |
 | 2026-12-07 | [데이터베이스의 정합성을 유지하면서 읽기 성능을 높이기 위해 비정규화를 도입할 때, 어느 지점까지 감수하고 어떤 대체 수단을 선택해야 하는가?](https://github.com/Duskafka/personal-engineering-journal/blob/main/topics/2026/12/2026-12-07-database-denormalization-consistency-tradeoff.md) | 중급 | 완료 12-08 |
 
-## cache (1)
+## cache (2)
 
 | 날짜 | 주제 | 난이도 | 상태 |
 |---|---|---|---|
+| 2026-12-30 | [주문 상태가 데이터베이스에 갱신된 뒤 API가 오래된 값을 반환하지 않도록 캐시 갱신 방식은 무엇으로 정해야 할까?](https://github.com/Duskafka/personal-engineering-journal/blob/main/topics/2026/12/2026-12-30-cache-consistency-for-order-status.md) | 중급 | 남음 |
 | 2026-12-13 | [인기 상품 상세 캐시가 만료될 때 원본 조회 폭주를 막기 위해 어떤 갱신 방식을 선택할까?](https://github.com/Duskafka/personal-engineering-journal/blob/main/topics/2026/12/2026-12-13-cache-stampede-refresh-strategy.md) | 중급 | 남음 |
 
 ## messaging (1)
