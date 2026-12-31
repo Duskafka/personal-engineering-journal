@@ -4,7 +4,7 @@
 
 지금까지 받은 모든 주제입니다. 체크는 [CHECKLIST.md](https://github.com/Duskafka/personal-engineering-journal/blob/main/CHECKLIST.md)에서 합니다.
 
-완료 5 · 남음 20 · 주 연속 0주
+완료 5 · 남음 21 · 주 연속 0주
 
 ## java (1)
 
@@ -40,10 +40,11 @@
 | 2026-12-30 | [주문 상태가 데이터베이스에 갱신된 뒤 API가 오래된 값을 반환하지 않도록 캐시 갱신 방식은 무엇으로 정해야 할까?](2026/12/2026-12-30-cache-consistency-for-order-status.md) | 중급 | 남음 |
 | 2026-12-13 | [인기 상품 상세 캐시가 만료될 때 원본 조회 폭주를 막기 위해 어떤 갱신 방식을 선택할까?](2026/12/2026-12-13-cache-stampede-refresh-strategy.md) | 중급 | 남음 |
 
-## messaging (1)
+## messaging (2)
 
 | 날짜 | 주제 | 난이도 | 상태 |
 |---|---|---|---|
+| 2026-12-31 | [Kafka 소비자가 임시 장애를 재시도할 때 정상 이벤트 지연을 줄이는 재처리 방식은 무엇으로 선택해야 하는가?](2026/12/2026-12-31-kafka-consumer-retry-strategy.md) | 중급 | 남음 |
 | 2026-12-14 | [Kafka에서 같은 주문 이벤트가 재처리될 때 멱등성 기록을 어디에 두고 중복 부수효과를 막아야 하는가?](2026/12/2026-12-14-kafka-consumer-idempotency-record-location.md) | 중급 | 남음 |
 
 ## concurrency (1)
