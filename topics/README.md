@@ -4,7 +4,7 @@
 
 지금까지 받은 모든 주제입니다. 체크는 [CHECKLIST.md](https://github.com/Duskafka/personal-engineering-journal/blob/main/CHECKLIST.md)에서 합니다.
 
-완료 5 · 남음 21 · 주 연속 0주
+완료 5 · 남음 22 · 주 연속 0주
 
 ## java (1)
 
@@ -47,10 +47,11 @@
 | 2026-12-31 | [Kafka 소비자가 임시 장애를 재시도할 때 정상 이벤트 지연을 줄이는 재처리 방식은 무엇으로 선택해야 하는가?](2026/12/2026-12-31-kafka-consumer-retry-strategy.md) | 중급 | 남음 |
 | 2026-12-14 | [Kafka에서 같은 주문 이벤트가 재처리될 때 멱등성 기록을 어디에 두고 중복 부수효과를 막아야 하는가?](2026/12/2026-12-14-kafka-consumer-idempotency-record-location.md) | 중급 | 남음 |
 
-## concurrency (1)
+## concurrency (2)
 
 | 날짜 | 주제 | 난이도 | 상태 |
 |---|---|---|---|
+| 2027-01-01 | [스케줄러가 중복 실행될 때 단일 리더, 분산 잠금, 동시 실행 허용 중 어떤 방식으로 실행을 직렬화해야 하는가?](2027/01/2027-01-01-scheduler-duplicate-execution-concurrency.md) | 중급 | 남음 |
 | 2026-12-15 | [Spring Boot 주문 처리 서비스의 계정별 잔액을 공유 맵에서 갱신할 때 전역 잠금, 키별 잠금, 원자적 재시도 중 어느 방식으로 직렬화할까?](2026/12/2026-12-15-choose-concurrency-control-for-account-balance.md) | 중급 | 남음 |
 
 ## jvm (1)
