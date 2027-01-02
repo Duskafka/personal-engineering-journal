@@ -4,7 +4,7 @@
 
 지금까지 받은 모든 주제입니다. 체크는 [CHECKLIST.md](https://github.com/Duskafka/personal-engineering-journal/blob/main/CHECKLIST.md)에서 합니다.
 
-완료 5 · 남음 22 · 주 연속 0주
+완료 5 · 남음 23 · 주 연속 0주
 
 ## java (1)
 
@@ -54,10 +54,11 @@
 | 2027-01-01 | [스케줄러가 중복 실행될 때 단일 리더, 분산 잠금, 동시 실행 허용 중 어떤 방식으로 실행을 직렬화해야 하는가?](2027/01/2027-01-01-scheduler-duplicate-execution-concurrency.md) | 중급 | 남음 |
 | 2026-12-15 | [Spring Boot 주문 처리 서비스의 계정별 잔액을 공유 맵에서 갱신할 때 전역 잠금, 키별 잠금, 원자적 재시도 중 어느 방식으로 직렬화할까?](2026/12/2026-12-15-choose-concurrency-control-for-account-balance.md) | 중급 | 남음 |
 
-## jvm (1)
+## jvm (2)
 
 | 날짜 | 주제 | 난이도 | 상태 |
 |---|---|---|---|
+| 2027-01-02 | [Spring Boot 배치 변환에서 힙 할당이 급증할 때 GC 변경 대신 어떤 임시 객체 처리 방식으로 전환해야 하는가?](2027/01/2027-01-02-jvm-batch-object-allocation.md) | 중급 | 남음 |
 | 2026-12-16 | [Spring Boot 결제 서비스의 응답 지연을 줄이기 위해 G1 GC 튜닝, ZGC 전환, 힙 크기 상향 중 어느 선택을 우선해야 할까?](2026/12/2026-12-16-jvm-gc-strategy-for-latency.md) | 중급 | 남음 |
 
 ## operating-system (2)

@@ -29,3 +29,4 @@
 - [ ] 2026-12-30 · [주문 상태가 데이터베이스에 갱신된 뒤 API가 오래된 값을 반환하지 않도록 캐시 갱신 방식은 무엇으로 정해야 할까?](topics/2026/12/2026-12-30-cache-consistency-for-order-status.md)
 - [ ] 2026-12-31 · [Kafka 소비자가 임시 장애를 재시도할 때 정상 이벤트 지연을 줄이는 재처리 방식은 무엇으로 선택해야 하는가?](topics/2026/12/2026-12-31-kafka-consumer-retry-strategy.md)
 - [ ] 2027-01-01 · [스케줄러가 중복 실행될 때 단일 리더, 분산 잠금, 동시 실행 허용 중 어떤 방식으로 실행을 직렬화해야 하는가?](topics/2027/01/2027-01-01-scheduler-duplicate-execution-concurrency.md)
+- [ ] 2027-01-02 · [Spring Boot 배치 변환에서 힙 할당이 급증할 때 GC 변경 대신 어떤 임시 객체 처리 방식으로 전환해야 하는가?](topics/2027/01/2027-01-02-jvm-batch-object-allocation.md)
